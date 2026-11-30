@@ -17,7 +17,8 @@ import {
   Share2,
   Eye,
   X,
-  Crown
+  Crown,
+  Trash2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -32,6 +33,8 @@ const LoyaltyManager = ({ onOpenClientCardView }) => {
     registerOrGetLoyaltyClient,
     scanClientQrCode,
     redeemClientReward,
+    deleteLoyaltyClient,
+    resetAllLoyaltyData,
     triggerProximityLockScreenPush,
     sendQuietSlotBroadcastPush,
     getInactiveClients5Weeks,
@@ -348,7 +351,13 @@ const LoyaltyManager = ({ onOpenClientCardView }) => {
 
           {/* Client Cards List with 1-Click "+1 Scan QR" & "5/5 Reward" */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {filteredClients.map(client => {
+            {filteredClients.length === 0 ? (
+              <div className="glass-card" style={{ textAlign: 'center', padding: '1.75rem 1rem', color: 'var(--text-secondary)', fontSize: '0.84rem' }}>
+                Aucune carte client enregistrée pour le moment.<br />
+                Dès qu&apos;un client scanne le <b>QR Code du Salon</b> (ou via le bouton <b>+ Nouveau Client</b>), sa carte apparaîtra ici.
+              </div>
+            ) : (
+            filteredClients.map(client => {
               const stamps = Number(client.stamps) || 0;
               const isAtFive = stamps >= stampsGoal;
               const daysAgo = client.lastVisitAt
@@ -451,6 +460,25 @@ const LoyaltyManager = ({ onOpenClientCardView }) => {
                           <QrCode size={15} /> +1 Scan QR ({stamps}/{stampsGoal})
                         </button>
                       )}
+                      {isPatron && (
+                        <button
+                          type="button"
+                          onClick={() => deleteLoyaltyClient(client.id)}
+                          title="Supprimer cette carte client"
+                          style={{
+                            background: 'rgba(251, 113, 133, 0.12)',
+                            border: '1px solid rgba(251, 113, 133, 0.3)',
+                            color: 'var(--accent-rose)',
+                            padding: '8px',
+                            borderRadius: '10px',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center'
+                          }}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -484,7 +512,8 @@ const LoyaltyManager = ({ onOpenClientCardView }) => {
                   </div>
                 </div>
               );
-            })}
+            })
+            )}
           </div>
         </div>
       )}

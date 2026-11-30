@@ -13,78 +13,7 @@ const AppContext = createContext();
 
 export const useAppContext = () => useContext(AppContext);
 
-const getInitialLoyaltyClients = () => {
-  const now = Date.now();
-  const dayMs = 24 * 60 * 60 * 1000;
-  return [
-    {
-      id: 'cli-1',
-      code: 'MAZ-4821',
-      name: 'Youssef B.',
-      phone: '06 42 18 93 10',
-      favoriteSalonId: 1,
-      stamps: 4,
-      totalScans: 9,
-      rewardsAvailable: 0,
-      rewardsRedeemed: 1,
-      walletAdded: true,
-      walletType: 'Apple Wallet',
-      proximityEnabled: true,
-      lastVisitAt: new Date(now - 6 * dayMs).toISOString(),
-      lastAutoRemindAt: null
-    },
-    {
-      id: 'cli-2',
-      code: 'MAZ-7590',
-      name: 'Sofiane M.',
-      phone: '06 78 55 12 44',
-      favoriteSalonId: 1,
-      stamps: 5,
-      totalScans: 5,
-      rewardsAvailable: 1,
-      rewardsRedeemed: 0,
-      walletAdded: true,
-      walletType: 'Google Wallet',
-      proximityEnabled: true,
-      lastVisitAt: new Date(now - 3 * dayMs).toISOString(),
-      lastAutoRemindAt: null
-    },
-    {
-      id: 'cli-3',
-      code: 'MAZ-3109',
-      name: 'Lucas R.',
-      phone: '06 15 89 40 22',
-      favoriteSalonId: 1,
-      stamps: 3,
-      totalScans: 8,
-      rewardsAvailable: 0,
-      rewardsRedeemed: 1,
-      walletAdded: true,
-      walletType: 'Apple Wallet',
-      proximityEnabled: true,
-      // 38 days ago -> > 5 weeks (automatically detected by the 5-week engine!)
-      lastVisitAt: new Date(now - 38 * dayMs).toISOString(),
-      lastAutoRemindAt: null
-    },
-    {
-      id: 'cli-4',
-      code: 'MAZ-9042',
-      name: 'Mehdi K.',
-      phone: '07 61 23 88 05',
-      favoriteSalonId: 1,
-      stamps: 2,
-      totalScans: 7,
-      rewardsAvailable: 0,
-      rewardsRedeemed: 1,
-      walletAdded: true,
-      walletType: 'Google Wallet',
-      proximityEnabled: true,
-      // 42 days ago -> 6 weeks (automatically detected by the 5-week engine!)
-      lastVisitAt: new Date(now - 42 * dayMs).toISOString(),
-      lastAutoRemindAt: null
-    }
-  ];
-};
+const getInitialLoyaltyClients = () => [];
 
 const INITIAL_LOYALTY_CONFIG = {
   stampsGoal: 5,
@@ -98,76 +27,31 @@ const INITIAL_LOYALTY_CONFIG = {
   fiveWeeksMessageTemplate: "Salut {name}, ça fait 5 semaines qu'on ne t'a pas vu chez Mazagan Barber ! Ton fauteuil t'attend (Carte fidélité : {stamps}/5 visites avant ta Cire offerte)."
 };
 
-const INITIAL_DEMO_SALONS = [
-  { id: 1, name: 'Mazagan Centre', location: 'Centre-Ville' },
-  { id: 2, name: 'Mazagan Sud', location: 'Quartier Sud' }
-];
-
-const INITIAL_DEMO_USERS = [
-  { id: 'u1', username: 'patron', password: '123', name: 'Patron Mazagan', role: 'patron', assignedSalons: [1, 2] },
-  { id: 'u2', username: 'karim', password: '123', name: 'Karim', role: 'coiffeur', assignedSalons: [1] },
-  { id: 'u3', username: 'amine', password: '123', name: 'Amine', role: 'coiffeur', assignedSalons: [2] }
-];
-
-const INITIAL_DEMO_SERVICES = [
-  { id: 'coupe-adulte', name: 'Coupe Adulte', color: 'adulte', prices: { 1: 20, 2: 20 } },
-  { id: 'coupe-barbe', name: 'Coupe + Barbe', color: 'barbe', prices: { 1: 28, 2: 28 } },
-  { id: 'taille-barbe', name: 'Taille de Barbe', color: 'barbe', prices: { 1: 12, 2: 12 } },
-  { id: 'coupe-enfant', name: 'Coupe Enfant', color: 'enfant', prices: { 1: 15, 2: 15 } },
-  { id: 'cire-coiffante', name: 'Cire Coiffante', color: 'produit', prices: { 1: 10, 2: 10 } }
-];
-
-const INITIAL_DEMO_TRANSACTIONS = [
-  {
-    id: 'tx-1',
-    timestamp: new Date(Date.now() - 90 * 60 * 1000).toISOString(),
-    salonId: 1,
-    coiffeurId: 'u2',
-    coiffeurName: 'Karim',
-    serviceId: 'coupe-barbe',
-    serviceName: 'Coupe + Barbe',
-    paymentMethod: 'CB',
-    amount: 28
-  },
-  {
-    id: 'tx-2',
-    timestamp: new Date(Date.now() - 45 * 60 * 1000).toISOString(),
-    salonId: 1,
-    coiffeurId: 'u2',
-    coiffeurName: 'Karim',
-    serviceId: 'coupe-adulte',
-    serviceName: 'Coupe Adulte',
-    paymentMethod: 'Liquide',
-    amount: 20
-  },
-  {
-    id: 'tx-3',
-    timestamp: new Date(Date.now() - 25 * 60 * 1000).toISOString(),
-    salonId: 2,
-    coiffeurId: 'u3',
-    coiffeurName: 'Amine',
-    serviceId: 'coupe-barbe',
-    serviceName: 'Coupe + Barbe',
-    paymentMethod: 'CB',
-    amount: 28
-  }
-];
-
 export const AppProvider = ({ children }) => {
-  const [salons, setSalons] = useState(INITIAL_DEMO_SALONS);
-  const [users, setUsers] = useState(INITIAL_DEMO_USERS);
-  const [services, setServices] = useState(INITIAL_DEMO_SERVICES);
-  const [transactions, setTransactions] = useState(INITIAL_DEMO_TRANSACTIONS);
+  const [salons, setSalons] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [services, setServices] = useState([]);
+  const [transactions, setTransactions] = useState([]);
   const [currentUser, setCurrentUser] = useState(() => {
     const saved = localStorage.getItem('salon_current_user');
-    return saved ? JSON.parse(saved) : INITIAL_DEMO_USERS[0];
+    return saved ? JSON.parse(saved) : null;
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
+  // Clean up old demo keys from localStorage on first run
+  useEffect(() => {
+    localStorage.removeItem('mazagan_loyalty_clients_v1');
+    localStorage.removeItem('mazagan_push_campaigns_v1');
+    if (!localStorage.getItem('mazagan_clean_reset_done_v1')) {
+      localStorage.removeItem('mazagan_active_client_id');
+      localStorage.setItem('mazagan_clean_reset_done_v1', 'true');
+    }
+  }, []);
+
   // --- Loyalty Card (5 QR Scans) & 3 Push Notification Engines State ---
   const [loyaltyClients, setLoyaltyClients] = useState(() => {
-    const saved = localStorage.getItem('mazagan_loyalty_clients_v1');
+    const saved = localStorage.getItem('mazagan_loyalty_clients_v2');
     return saved ? JSON.parse(saved) : getInitialLoyaltyClients();
   });
 
@@ -177,34 +61,15 @@ export const AppProvider = ({ children }) => {
   });
 
   const [pushCampaigns, setPushCampaigns] = useState(() => {
-    const saved = localStorage.getItem('mazagan_push_campaigns_v1');
-    return saved
-      ? JSON.parse(saved)
-      : [
-          {
-            id: 'push-init-1',
-            type: 'quiet_slot',
-            title: '💈 Mardi après-midi calme • Places disponibles',
-            body: 'Un fauteuil est libre demain après-midi chez Mazagan Barber. Passez sans attente !',
-            recipientsCount: 4,
-            timestamp: new Date(Date.now() - 18 * 3600 * 1000).toISOString()
-          },
-          {
-            id: 'push-init-2',
-            type: 'proximity',
-            title: '📍 Détection Proximité Apple / Google Wallet',
-            body: 'Vous passez près de Mazagan Barber ! Fauteuil disponible maintenant (Carte : 4/5 scans).',
-            recipientsCount: 1,
-            timestamp: new Date(Date.now() - 4 * 3600 * 1000).toISOString()
-          }
-        ];
+    const saved = localStorage.getItem('mazagan_push_campaigns_v2');
+    return saved ? JSON.parse(saved) : [];
   });
 
   // Live Lock-Screen Wallet Notification Preview Banner
   const [lockScreenPushPreview, setLockScreenPushPreview] = useState(null);
 
   useEffect(() => {
-    localStorage.setItem('mazagan_loyalty_clients_v1', JSON.stringify(loyaltyClients));
+    localStorage.setItem('mazagan_loyalty_clients_v2', JSON.stringify(loyaltyClients));
   }, [loyaltyClients]);
 
   useEffect(() => {
@@ -212,12 +77,13 @@ export const AppProvider = ({ children }) => {
   }, [loyaltyConfig]);
 
   useEffect(() => {
-    localStorage.setItem('mazagan_push_campaigns_v1', JSON.stringify(pushCampaigns));
+    localStorage.setItem('mazagan_push_campaigns_v2', JSON.stringify(pushCampaigns));
   }, [pushCampaigns]);
 
-  // Data Fetching from Supabase (with seamless local fallback when running locally without .env)
+  // Data Fetching from Supabase
   useEffect(() => {
     if (!supabase) {
+      setError("Configuration Supabase manquante (Variables d'environnement)");
       setLoading(false);
       return;
     }
@@ -238,12 +104,10 @@ export const AppProvider = ({ children }) => {
         ]);
 
         if (sErr || uErr || svErr || tErr) {
-          console.warn('Supabase fallback to local data:', sErr || uErr || svErr || tErr);
-          setLoading(false);
-          return;
+          throw new Error("Erreur de connexion à la base de données");
         }
-        if (sData && sData.length > 0) setSalons(sData);
-        if (uData && uData.length > 0 && sData) {
+        if (sData) setSalons(sData);
+        if (uData && sData) {
           const validSalonIds = sData.map(s => String(s.id));
           const cleanedUsers = uData.map(u => {
             const assigned = u.assigned_salons || [];
@@ -258,8 +122,8 @@ export const AppProvider = ({ children }) => {
             if (updatedMe) setCurrentUser(updatedMe);
           }
         }
-        if (svData && svData.length > 0) setServices(svData);
-        if (tData && tData.length > 0) setTransactions(tData.map(t => ({
+        if (svData) setServices(svData);
+        if (tData) setTransactions(tData.map(t => ({
           ...t,
           amount: Number(t.amount) || 0,
           salonId: Number(t.salon_id),
@@ -271,7 +135,8 @@ export const AppProvider = ({ children }) => {
         })));
         setLoading(false);
       } catch (err) { 
-        console.warn("Fetch fallback to local demo:", err); 
+        console.error("Fetch error:", err); 
+        setError("Erreur de chargement des données");
         setLoading(false);
       }
     };
@@ -774,6 +639,27 @@ export const AppProvider = ({ children }) => {
     return updated;
   };
 
+  const deleteLoyaltyClient = (clientId) => {
+    if (confirm('Supprimer cette carte client ?')) {
+      setLoyaltyClients(prev => prev.filter(c => c.id !== clientId));
+      if (localStorage.getItem('mazagan_active_client_id') === clientId) {
+        localStorage.removeItem('mazagan_active_client_id');
+      }
+    }
+  };
+
+  const resetAllLoyaltyData = () => {
+    if (confirm('Réinitialiser toutes les cartes de fidélité et notifications de test ?')) {
+      setLoyaltyClients([]);
+      setPushCampaigns([]);
+      localStorage.removeItem('mazagan_loyalty_clients_v1');
+      localStorage.removeItem('mazagan_loyalty_clients_v2');
+      localStorage.removeItem('mazagan_push_campaigns_v1');
+      localStorage.removeItem('mazagan_push_campaigns_v2');
+      localStorage.removeItem('mazagan_active_client_id');
+    }
+  };
+
   // 1. ENGINE 1: Proximity Lock-Screen Push ("Un habitué passe devant la boutique -> message sur écran verrouillé")
   const triggerProximityLockScreenPush = async (client = null, salon = null) => {
     const activeClient = client || loyaltyClients[0];
@@ -1027,6 +913,8 @@ export const AppProvider = ({ children }) => {
       registerOrGetLoyaltyClient,
       scanClientQrCode,
       redeemClientReward,
+      deleteLoyaltyClient,
+      resetAllLoyaltyData,
       triggerProximityLockScreenPush,
       sendQuietSlotBroadcastPush,
       getInactiveClients5Weeks,
