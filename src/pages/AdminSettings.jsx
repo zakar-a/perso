@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useAppContext } from '../context/AppContext';
-import { UserPlus, Shield, Scissors, MapPin, Check, Plus, X, Trash2, Edit2, Store } from 'lucide-react';
+import { UserPlus, Shield, Scissors, MapPin, Check, Plus, X, Trash2, Edit2, Store, BellRing, Send, Navigation, Clock, Gift, Crown, CheckCircle2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const AdminSettings = () => {
@@ -9,10 +9,29 @@ const AdminSettings = () => {
     addUser, updateUser, deleteUser,
     addSalon, updateSalon, deleteSalon, 
     addService, updateService, deleteService,
-    updateServicePrice, getStats
+    updateServicePrice, getStats,
+    loyaltyClients, loyaltyConfig, setLoyaltyConfig,
+    pushCampaigns,
+    triggerProximityLockScreenPush,
+    sendQuietSlotBroadcastPush,
+    getInactiveClients5Weeks,
+    send5WeeksInactivityPush
   } = useAppContext();
 
   const statsToday = getStats('day');
+  const inactive5Weeks = getInactiveClients5Weeks();
+  const [adminPushMsg, setAdminPushMsg] = useState(
+    loyaltyConfig?.quietSlotDefaultMessage ||
+      '💈 Le salon est calme cet après-midi : des places sont disponibles immédiatement chez Mazagan Barber !'
+  );
+  const [adminPushSalon, setAdminPushSalon] = useState('all');
+  const [adminOnlyFiveVisits, setAdminOnlyFiveVisits] = useState(false);
+  const [adminPushFeedback, setAdminPushFeedback] = useState(null);
+
+  const triggerAdminPushToast = (msg) => {
+    setAdminPushFeedback(msg);
+    setTimeout(() => setAdminPushFeedback(null), 3500);
+  };
   
   const [activeSubTab, setActiveSubTab] = useState('employees');
   const [showEmployeeModal, setShowEmployeeModal] = useState(false);
@@ -116,43 +135,52 @@ const AdminSettings = () => {
   return (
     <div className="admin-settings animate-in">
       {/* Sub-Tabs */}
-      <div className="glass" style={{ marginBottom: '1.5rem', padding: '4px', borderRadius: '12px', display: 'flex' }}>
+      <div className="glass" style={{ marginBottom: '1.5rem', padding: '4px', borderRadius: '12px', display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
         <button 
           onClick={() => setActiveSubTab('employees')}
           style={{ 
-            flex: 1, padding: '10px', border: 'none', 
+            flex: 1, padding: '10px 6px', border: 'none', 
             background: activeSubTab === 'employees' ? 'rgba(255,255,255,0.1)' : 'transparent',
             color: activeSubTab === 'employees' ? 'white' : 'var(--text-secondary)',
-            borderRadius: '10px', cursor: 'pointer', fontSize: '0.9rem', fontWeight: 600
+            borderRadius: '10px', cursor: 'pointer', fontSize: '0.82rem', fontWeight: 600
           }}
         >Équipe</button>
         <button 
           onClick={() => setActiveSubTab('salons')}
           style={{ 
-            flex: 1, padding: '10px', border: 'none', 
+            flex: 1, padding: '10px 6px', border: 'none', 
             background: activeSubTab === 'salons' ? 'rgba(255,255,255,0.1)' : 'transparent',
             color: activeSubTab === 'salons' ? 'white' : 'var(--text-secondary)',
-            borderRadius: '10px', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 600
+            borderRadius: '10px', cursor: 'pointer', fontSize: '0.82rem', fontWeight: 600
           }}
         >Salons</button>
         <button 
           onClick={() => setActiveSubTab('presta')}
           style={{ 
-            flex: 1, padding: '10px', border: 'none', 
+            flex: 1, padding: '10px 6px', border: 'none', 
             background: activeSubTab === 'presta' ? 'rgba(255,255,255,0.1)' : 'transparent',
             color: activeSubTab === 'presta' ? 'white' : 'var(--text-secondary)',
-            borderRadius: '10px', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 600
+            borderRadius: '10px', cursor: 'pointer', fontSize: '0.82rem', fontWeight: 600
           }}
         >Services</button>
         <button 
           onClick={() => setActiveSubTab('services')}
           style={{ 
-            flex: 1, padding: '10px', border: 'none', 
+            flex: 1, padding: '10px 6px', border: 'none', 
             background: activeSubTab === 'services' ? 'rgba(255,255,255,0.1)' : 'transparent',
             color: activeSubTab === 'services' ? 'white' : 'var(--text-secondary)',
-            borderRadius: '10px', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 600
+            borderRadius: '10px', cursor: 'pointer', fontSize: '0.82rem', fontWeight: 600
           }}
         >Tarifs</button>
+        <button 
+          onClick={() => setActiveSubTab('push')}
+          style={{ 
+            flex: 1.2, padding: '10px 6px', border: 'none', 
+            background: activeSubTab === 'push' ? 'rgba(226, 176, 83, 0.22)' : 'transparent',
+            color: activeSubTab === 'push' ? 'var(--accent-gold)' : 'var(--text-secondary)',
+            borderRadius: '10px', cursor: 'pointer', fontSize: '0.82rem', fontWeight: 800
+          }}
+        >🔔 Push Clients</button>
       </div>
 
       {activeSubTab === 'employees' && (
@@ -347,6 +375,262 @@ const AdminSettings = () => {
           <p style={{ marginTop: '1rem', fontSize: '0.75rem', color: 'var(--text-secondary)', textAlign: 'center' }}>
             Les modifications sont enregistrées automatiquement.
           </p>
+        </div>
+      )}
+
+      {/* 5. ADMIN PUSH CLIENTS & FIDÉLITÉ (PATRON ONLY) */}
+      {activeSubTab === 'push' && (
+        <div className="animate-in" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          {adminPushFeedback && (
+            <div
+              style={{
+                background: 'rgba(34, 197, 94, 0.2)',
+                border: '1px solid #4ade80',
+                color: '#86efac',
+                padding: '11px 14px',
+                borderRadius: '14px',
+                fontWeight: 700,
+                fontSize: '0.83rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px'
+              }}
+            >
+              <CheckCircle2 size={18} />
+              <span>{adminPushFeedback}</span>
+            </div>
+          )}
+
+          {/* Direct Push Sender for Patron */}
+          <div className="glass-card" style={{ padding: '1.2rem', border: '1px solid rgba(226, 176, 83, 0.4)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '0.5rem' }}>
+              <BellRing size={20} color="var(--accent-gold)" />
+              <h2 style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--accent-gold)' }}>
+                Envoyer un Push Client (Places Dispo / Créneau Calme)
+              </h2>
+            </div>
+            <p style={{ fontSize: '0.77rem', color: 'var(--text-secondary)', marginBottom: '0.9rem' }}>
+              Envoyez une notification push gratuite et illimitée sur l&apos;écran verrouillé des clients porteurs de la carte de fidélité ({loyaltyClients.length} cartes actives).
+            </p>
+
+            {/* Quick preset templates */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '0.8rem' }}>
+              {[
+                {
+                  label: '🔥 Places disponibles tout de suite',
+                  text: '💈 Un fauteuil vient de se libérer chez Mazagan Barber ! Passez maintenant sans attente.'
+                },
+                {
+                  label: '📅 Mardi après-midi calme (La veille)',
+                  text: '💈 Mardi après-midi est calme demain au salon : passez vous rafraîchir sans attente !'
+                },
+                {
+                  label: '🎁 Rappel : 5 visites = 1 Cire Offerte',
+                  text: '🎁 Mazagan Barber : des places sont disponibles aujourd’hui ! Rappel : après 5 visites sur votre carte QR, 1 Cire Coiffante est OFFERTE.'
+                }
+              ].map((tpl, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setAdminPushMsg(tpl.text)}
+                  className="glass"
+                  style={{
+                    padding: '6px 10px',
+                    borderRadius: '9px',
+                    fontSize: '0.73rem',
+                    fontWeight: 700,
+                    color: 'white',
+                    border: '1px solid rgba(226, 176, 83, 0.35)',
+                    cursor: 'pointer'
+                  }}
+                >
+                  {tpl.label}
+                </button>
+              ))}
+            </div>
+
+            <div style={{ marginBottom: '0.8rem' }}>
+              <label style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-secondary)', marginBottom: '4px', fontWeight: 700 }}>
+                SALON CIBLÉ
+              </label>
+              <select
+                value={adminPushSalon}
+                onChange={(e) => setAdminPushSalon(e.target.value)}
+                className="glass"
+                style={{ width: '100%', padding: '10px', color: 'white', background: '#11131f', border: '1px solid var(--surface-border)' }}
+              >
+                <option value="all">📍 Tous les salons ({loyaltyClients.length} clients)</option>
+                {salons.map(s => (
+                  <option key={s.id} value={s.id}>
+                    📍 {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div style={{ marginBottom: '0.8rem' }}>
+              <label style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-secondary)', marginBottom: '4px', fontWeight: 700 }}>
+                MESSAGE DU PUSH (ÉCRAN VERROUILLÉ CLIENT)
+              </label>
+              <textarea
+                rows={3}
+                value={adminPushMsg}
+                onChange={(e) => setAdminPushMsg(e.target.value)}
+                className="glass"
+                style={{
+                  width: '100%',
+                  padding: '10px',
+                  color: 'white',
+                  border: '1px solid rgba(255,255,255,0.14)',
+                  borderRadius: '12px',
+                  fontSize: '0.85rem',
+                  outline: 'none'
+                }}
+              />
+            </div>
+
+            <div
+              onClick={() => setAdminOnlyFiveVisits(prev => !prev)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '9px 12px',
+                background: 'rgba(255,255,255,0.04)',
+                borderRadius: '10px',
+                marginBottom: '0.9rem',
+                cursor: 'pointer',
+                border: adminOnlyFiveVisits ? '1px solid var(--accent-gold)' : '1px solid transparent'
+              }}
+            >
+              <span style={{ fontSize: '0.78rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Crown size={15} color="var(--accent-gold)" />
+                Envoyer uniquement aux habitués ayant 5 visites QR
+              </span>
+              <input type="checkbox" checked={adminOnlyFiveVisits} readOnly />
+            </div>
+
+            <button
+              type="button"
+              onClick={async () => {
+                const camp = await sendQuietSlotBroadcastPush({
+                  customMessage: adminPushMsg,
+                  onlyFiveScansRegulars: adminOnlyFiveVisits,
+                  salonId: adminPushSalon
+                });
+                triggerAdminPushToast(`📢 Push envoyé à ${camp.recipientsCount} client(s) !`);
+              }}
+              className="btn-primary"
+              style={{ width: '100%', padding: '12px', fontSize: '0.9rem' }}
+            >
+              <Send size={16} /> Envoyer la Notification Push aux Clients
+            </button>
+          </div>
+
+          {/* Automated Rules (Proximité & +5 Semaines & Récompense Cire Offerte) */}
+          <div className="glass-card" style={{ padding: '1.15rem', border: '1px solid rgba(34, 211, 238, 0.3)' }}>
+            <h3 style={{ fontSize: '0.95rem', fontWeight: 800, marginBottom: '0.85rem', color: 'var(--accent-cyan)' }}>
+              Automatisations Push & Récompense 5 Visites
+            </h3>
+
+            <div style={{ marginBottom: '0.9rem' }}>
+              <label style={{ display: 'block', fontSize: '0.73rem', color: 'var(--text-secondary)', marginBottom: '4px', fontWeight: 700 }}>
+                RÉCOMPENSE DÉBLOQUÉE AU BOUT DE 5 VISITES (5 SCANS QR)
+              </label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Gift size={18} color="var(--accent-gold)" />
+                <input
+                  type="text"
+                  value={loyaltyConfig.rewardLabel || '1 Cire Offerte'}
+                  onChange={(e) => setLoyaltyConfig(prev => ({ ...prev, rewardLabel: e.target.value }))}
+                  className="glass"
+                  style={{ flex: 1, padding: '10px', color: 'var(--accent-gold)', fontWeight: 800, border: '1px solid rgba(226, 176, 83, 0.35)' }}
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={async () => {
+                  await triggerProximityLockScreenPush();
+                  triggerAdminPushToast('📍 Push de proximité devant la boutique envoyé !');
+                }}
+                className="glass"
+                style={{
+                  padding: '10px',
+                  borderRadius: '11px',
+                  border: '1px solid rgba(226, 176, 83, 0.4)',
+                  color: 'var(--accent-gold)',
+                  fontWeight: 700,
+                  fontSize: '0.76rem',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px'
+                }}
+              >
+                <Navigation size={15} /> Push Proximité Salon
+              </button>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await send5WeeksInactivityPush();
+                  if (res) {
+                    triggerAdminPushToast(`⏰ ${res.recipientsCount} client(s) absents depuis +5 semaines relancés !`);
+                  } else {
+                    triggerAdminPushToast('Aucun client absent depuis +5 semaines.');
+                  }
+                }}
+                className="glass"
+                style={{
+                  padding: '10px',
+                  borderRadius: '11px',
+                  border: '1px solid rgba(251, 113, 133, 0.4)',
+                  color: '#fda4af',
+                  fontWeight: 700,
+                  fontSize: '0.76rem',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px'
+                }}
+              >
+                <Clock size={15} /> Relancer +5 Sem. ({inactive5Weeks.length})
+              </button>
+            </div>
+          </div>
+
+          {/* Push History */}
+          <div className="glass-card" style={{ padding: '1rem' }}>
+            <h4 style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: '0.7rem' }}>
+              Derniers Push Envoyés par l&apos;Admin
+            </h4>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {pushCampaigns.slice(0, 5).map(c => (
+                <div
+                  key={c.id}
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: '10px',
+                    background: 'rgba(255,255,255,0.03)',
+                    border: '1px solid rgba(255,255,255,0.06)'
+                  }}
+                >
+                  <div className="flex-between">
+                    <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--accent-gold)' }}>{c.title}</span>
+                    <span style={{ fontSize: '0.68rem', color: 'var(--text-secondary)' }}>
+                      {new Date(c.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '0.74rem', color: '#e2e8f0', marginTop: '2px' }}>{c.body}</div>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       )}
 

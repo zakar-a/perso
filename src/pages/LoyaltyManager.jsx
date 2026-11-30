@@ -224,7 +224,7 @@ const LoyaltyManager = ({ onOpenClientCardView }) => {
         )}
       </AnimatePresence>
 
-      {/* Navigation Sub-Tabs */}
+      {/* Navigation Sub-Tabs (Coiffeurs only see Scan QR & QR Comptoir; Patron also sees Push & +5 Sem.) */}
       <div
         className="glass"
         style={{
@@ -232,16 +232,22 @@ const LoyaltyManager = ({ onOpenClientCardView }) => {
           padding: '4px',
           borderRadius: '14px',
           display: 'grid',
-          gridTemplateColumns: 'repeat(4, 1fr)',
+          gridTemplateColumns: isPatron ? 'repeat(4, 1fr)' : 'repeat(2, 1fr)',
           gap: '4px'
         }}
       >
-        {[
-          { key: 'scan', label: '1. Scan QR (5/5)' },
-          { key: 'push', label: '2. Push Places' },
-          { key: '5weeks', label: `3. +5 Sem. (${inactive5WeeksClients.length})` },
-          { key: 'qr_salon', label: 'QR Comptoir' }
-        ].map(t => (
+        {(isPatron
+          ? [
+              { key: 'scan', label: '1. Scan QR (5/5)' },
+              { key: 'push', label: '2. Push Places' },
+              { key: '5weeks', label: `3. +5 Sem. (${inactive5WeeksClients.length})` },
+              { key: 'qr_salon', label: 'QR Comptoir' }
+            ]
+          : [
+              { key: 'scan', label: '1. Scanner QR Client (5/5)' },
+              { key: 'qr_salon', label: '2. QR Code Comptoir' }
+            ]
+        ).map(t => (
           <button
             key={t.key}
             type="button"
