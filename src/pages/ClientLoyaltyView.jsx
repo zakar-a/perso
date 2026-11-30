@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useAppContext } from '../context/AppContext';
-import QrCodeSvg from '../components/QrCodeSvg';
+import QrCodeSvg, { generateRealQrMatrix } from '../components/QrCodeSvg';
 import {
   Scissors,
   Sparkles,
@@ -57,6 +57,7 @@ const ClientLoyaltyView = ({ onBackToStaff }) => {
   const [favoriteSalonId, setFavoriteSalonId] = useState(() => Number(urlSalonId) || salons[0]?.id || 1);
   const [walletSavedBanner, setWalletSavedBanner] = useState(null);
   const [showQrScannerModal, setShowQrScannerModal] = useState(false);
+  const [walletExportModal, setWalletExportModal] = useState(null);
   const [cameraError, setCameraError] = useState(null);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
@@ -138,12 +139,119 @@ const ClientLoyaltyView = ({ onBackToStaff }) => {
     }
   };
 
+  const generateAndDownloadWalletPassPng = (client, salonName) => {
+    if (!client) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 720;
+    canvas.height = 1040;
+    const ctx = canvas.getContext('2d');
+
+    // Card Background
+    const grad = ctx.createLinearGradient(0, 0, 720, 1040);
+    grad.addColorStop(0, '#141624');
+    grad.addColorStop(0.6, '#090a10');
+    grad.addColorStop(1, '#1f180a');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 720, 1040);
+
+    // Gold Border
+    ctx.strokeStyle = '#e2b053';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(16, 16, 688, 1008);
+
+    // Header
+    ctx.fillStyle = '#e2b053';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.fillText('MAZAGAN BARBER SHOP • CARTE DE FIDÉLITÉ', 48, 76);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 42px sans-serif';
+    ctx.fillText(salonName || 'Mazagan Barber', 48, 128);
+
+    // Client Info & Stamps
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillText('TITULAIRE DE LA CARTE', 48, 195);
+    ctx.fillText('PROGRESSION (5 VISITES = 1 CIRE OFFERTE)', 48, 295);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 34px sans-serif';
+    ctx.fillText(`${client.name} (${client.code})`, 48, 236);
+
+    const stamps = Number(client.stamps) || 0;
+    ctx.fillStyle = '#e2b053';
+    ctx.font = 'bold 36px sans-serif';
+    ctx.fillText(`${stamps} / 5 VISITES VALIDÉES`, 48, 342);
+
+    // Draw 5 circles
+    for (let i = 0; i < 5; i++) {
+      const cx = 104 + i * 128;
+      const cy = 420;
+      const filled = i < stamps;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 44, 0, Math.PI * 2);
+      ctx.fillStyle = filled ? '#e2b053' : '#1e2235';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#e2b053';
+      ctx.stroke();
+
+      ctx.fillStyle = filled ? '#08090d' : '#94a3b8';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(filled ? '✓' : `${i + 1}`, cx, cy + 9);
+    }
+    ctx.textAlign = 'left';
+
+    // Draw Real ISO-18004 QR Code on white square
+    const qrPayload = `${window.location.origin}/?fidelity=1&code=${client.code}`;
+    const matrix = generateRealQrMatrix(qrPayload);
+    const qrBoxSize = 380;
+    const qrStartX = (720 - qrBoxSize) / 2;
+    const qrStartY = 515;
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(qrStartX, qrStartY, qrBoxSize, qrBoxSize);
+
+    const quiet = 3;
+    const totalMods = matrix.length + quiet * 2;
+    const modPx = qrBoxSize / totalMods;
+
+    ctx.fillStyle = '#08090d';
+    for (let r = 0; r < matrix.length; r++) {
+      for (let c = 0; c < matrix.length; c++) {
+        if (matrix[r][c]) {
+          ctx.fillRect(
+            qrStartX + (c + quiet) * modPx,
+            qrStartY + (r + quiet) * modPx,
+            Math.ceil(modPx),
+            Math.ceil(modPx)
+          );
+        }
+      }
+    }
+
+    // Footer code label
+    ctx.fillStyle = '#e2b053';
+    ctx.font = 'bold 28px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`CODE : ${client.code} • 5 VISITES = 1 CIRE OFFERTE`, 360, 955);
+
+    const link = document.createElement('a');
+    link.download = `Carte-Mazagan-${client.code}.png`;
+    link.href = canvas.toDataURL('image/png');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   const handleAddToWallet = async (walletName) => {
     await requestNotificationPermission();
+    generateAndDownloadWalletPassPng(activeClient, currentSalon?.name);
+    setWalletExportModal(walletName);
     setWalletSavedBanner(
-      `✅ Carte enregistrée dans ${walletName} ! Les notifications d'écran verrouillé (proximité & places dispo) sont actives.`
+      `✅ Pass ${walletName} téléchargé (${activeClient?.code}) ! Suivez les 2 clics ci-dessous pour l'importer dans ${walletName}.`
     );
-    setTimeout(() => setWalletSavedBanner(null), 4000);
   };
 
   const currentSalon =
@@ -787,6 +895,94 @@ const ClientLoyaltyView = ({ onBackToStaff }) => {
                     style={{ width: '100%', padding: '13px', fontSize: '0.9rem' }}
                   >
                     <CheckCircle2 size={18} /> Valider le scan du QR Code Salon (+1 Visite)
+                  </button>
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>
+
+          {/* Modal explaining how to import the downloaded Pass into Google Wallet / Apple Wallet */}
+          <AnimatePresence>
+            {walletExportModal && (
+              <div
+                style={{
+                  position: 'fixed',
+                  inset: 0,
+                  background: 'rgba(0,0,0,0.86)',
+                  backdropFilter: 'blur(12px)',
+                  zIndex: 4600,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '1rem'
+                }}
+              >
+                <motion.div
+                  initial={{ scale: 0.9, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0.9, opacity: 0 }}
+                  className="glass-card"
+                  style={{
+                    width: '100%',
+                    maxWidth: '410px',
+                    padding: '1.4rem',
+                    border: '1.5px solid var(--accent-gold)',
+                    position: 'relative'
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setWalletExportModal(null)}
+                    style={{
+                      position: 'absolute',
+                      top: '0.9rem',
+                      right: '0.9rem',
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'white',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <X size={22} />
+                  </button>
+
+                  <div style={{ fontSize: '0.7rem', color: 'var(--accent-gold)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '1px' }}>
+                    CARTE TÉLÉCHARGÉE ({activeClient?.code})
+                  </div>
+                  <h3 style={{ fontSize: '1.1rem', fontWeight: 800, marginTop: '4px', marginBottom: '0.75rem' }}>
+                    Ajouter dans votre application {walletExportModal}
+                  </h3>
+
+                  {walletExportModal === 'Google Wallet' ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '0.82rem', color: '#e2e8f0', marginBottom: '1.1rem' }}>
+                      <div style={{ background: 'rgba(255,255,255,0.05)', padding: '10px 12px', borderRadius: '12px' }}>
+                        <b>1.</b> Votre carte <b style={{ color: 'var(--accent-gold)' }}>Carte-Mazagan-{activeClient?.code}.png</b> vient de se télécharger sur votre téléphone.
+                      </div>
+                      <div style={{ background: 'rgba(255,255,255,0.05)', padding: '10px 12px', borderRadius: '12px' }}>
+                        <b>2.</b> Ouvrez l&apos;application <b>Google Wallet</b> sur votre téléphone et appuyez sur le bouton <b>« + Ajouter à Wallet »</b> en bas à droite.
+                      </div>
+                      <div style={{ background: 'rgba(255,255,255,0.05)', padding: '10px 12px', borderRadius: '12px' }}>
+                        <b>3.</b> Choisissez <b>« Photo »</b> (ou <b>« Tout le reste »</b>) et sélectionnez l&apos;image téléchargée : <b>Google Wallet détecte automatiquement le QR Code</b> et crée votre carte dans Google Wallet !
+                      </div>
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '0.82rem', color: '#e2e8f0', marginBottom: '1.1rem' }}>
+                      <div style={{ background: 'rgba(255,255,255,0.05)', padding: '10px 12px', borderRadius: '12px' }}>
+                        <b>1.</b> Votre carte haute définition <b style={{ color: 'var(--accent-gold)' }}>Carte-Mazagan-{activeClient?.code}.png</b> vient d&apos;être enregistrée.
+                      </div>
+                      <div style={{ background: 'rgba(255,255,255,0.05)', padding: '10px 12px', borderRadius: '12px' }}>
+                        <b>2.</b> Sur iPhone (Safari), appuyez aussi sur <b>Partager → Sur l&apos;écran d&apos;accueil</b> pour avoir l&apos;icône directe de votre carte avec les notifications Push en temps réel.
+                      </div>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setWalletExportModal(null)}
+                    className="btn-primary"
+                    style={{ width: '100%', padding: '12px', fontSize: '0.88rem' }}
+                  >
+                    J&apos;ai compris
                   </button>
                 </motion.div>
               </div>
