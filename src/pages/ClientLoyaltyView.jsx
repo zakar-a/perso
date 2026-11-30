@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useAppContext } from '../context/AppContext';
 import QrCodeSvg from '../components/QrCodeSvg';
 import {
@@ -12,9 +12,12 @@ import {
   ArrowLeft,
   Navigation,
   ShieldCheck,
-  Wallet
+  Wallet,
+  Camera,
+  QrCode,
+  X
 } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 
 const ClientLoyaltyView = ({ onBackToStaff }) => {
   const {
@@ -22,6 +25,8 @@ const ClientLoyaltyView = ({ onBackToStaff }) => {
     loyaltyClients,
     loyaltyConfig,
     registerOrGetLoyaltyClient,
+    scanClientQrCode,
+    redeemClientReward,
     triggerProximityLockScreenPush,
     sendQuietSlotBroadcastPush,
     requestNotificationPermission,
@@ -31,6 +36,7 @@ const ClientLoyaltyView = ({ onBackToStaff }) => {
   const urlParams = useMemo(() => new URLSearchParams(window.location.search), []);
   const urlCode = urlParams.get('code');
   const urlSalonId = urlParams.get('salon');
+  const urlAutoScan = urlParams.get('scan') === '1';
 
   const [activeClientId, setActiveClientId] = useState(() => {
     if (urlCode) {
@@ -50,10 +56,71 @@ const ClientLoyaltyView = ({ onBackToStaff }) => {
   const [selectedWallet, setSelectedWallet] = useState('Apple Wallet');
   const [favoriteSalonId, setFavoriteSalonId] = useState(() => Number(urlSalonId) || salons[0]?.id || 1);
   const [walletSavedBanner, setWalletSavedBanner] = useState(null);
+  const [showQrScannerModal, setShowQrScannerModal] = useState(false);
+  const [cameraError, setCameraError] = useState(null);
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
+  const autoScannedRef = useRef(false);
 
   const stampsGoal = loyaltyConfig?.stampsGoal || 5;
   const currentStamps = activeClient?.stamps || 0;
   const isRewardUnlocked = currentStamps >= stampsGoal || (activeClient?.rewardsAvailable || 0) > 0;
+
+  // When a returning client scans the Salon Counter QR Code (?fidelity=1&scan=1) with their phone camera
+  useEffect(() => {
+    if (urlAutoScan && activeClient && !showRegisterForm && !autoScannedRef.current) {
+      autoScannedRef.current = true;
+      scanClientQrCode(activeClient.id, Number(urlSalonId) || activeClient.favoriteSalonId).then(res => {
+        if (res?.success) {
+          setWalletSavedBanner(res.message);
+          setTimeout(() => setWalletSavedBanner(null), 5000);
+        }
+      });
+    }
+  }, [urlAutoScan, activeClient, showRegisterForm]);
+
+  const stopCamera = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+    }
+  };
+
+  const openClientCameraScanner = async () => {
+    setCameraError(null);
+    setShowQrScannerModal(true);
+    try {
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' }
+        });
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
+      } else {
+        setCameraError("Caméra non détectée sur cet appareil. Cliquez sur le bouton ci-dessous pour valider le scan du QR Code du salon.");
+      }
+    } catch {
+      setCameraError("Autorisez l'accès caméra ou cliquez directement ci-dessous pour valider le QR Code du comptoir.");
+    }
+  };
+
+  const closeClientCameraScanner = () => {
+    stopCamera();
+    setShowQrScannerModal(false);
+  };
+
+  const handleConfirmSalonQrScan = async () => {
+    stopCamera();
+    setShowQrScannerModal(false);
+    if (!activeClient) return;
+    const res = await scanClientQrCode(activeClient.id, currentSalon?.id || 1);
+    if (res?.success) {
+      setWalletSavedBanner(res.message);
+      setTimeout(() => setWalletSavedBanner(null), 5000);
+    }
+  };
 
   const handleCreateCard = (e) => {
     e.preventDefault();
@@ -436,15 +503,82 @@ const ClientLoyaltyView = ({ onBackToStaff }) => {
               </div>
             </div>
 
+            {/* Client Self-Scan Button: "J'ai fini ma coupe -> Scanner le QR Code du Salon" */}
+            <div style={{ marginBottom: '1rem' }}>
+              {isRewardUnlocked ? (
+                <div
+                  style={{
+                    background: 'linear-gradient(135deg, rgba(34, 197, 94, 0.22), rgba(226, 176, 83, 0.25))',
+                    border: '1.5px solid #4ade80',
+                    borderRadius: '16px',
+                    padding: '12px',
+                    textAlign: 'center'
+                  }}
+                >
+                  <div style={{ fontSize: '0.9rem', fontWeight: 900, color: '#4ade80', marginBottom: '4px' }}>
+                    🎁 5/5 VISITES : VOTRE CIRE EST OFFERTE !
+                  </div>
+                  <div style={{ fontSize: '0.75rem', color: '#e2e8f0', marginBottom: '10px' }}>
+                    Montrez cet écran à votre coiffeur pour récupérer votre Cire Coiffante offerte.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await redeemClientReward(activeClient.id);
+                      setWalletSavedBanner('🎁 Cire Offerte récupérée ! Nouveau cycle de 5 visites démarré (0/5).');
+                      setTimeout(() => setWalletSavedBanner(null), 4000);
+                    }}
+                    style={{
+                      width: '100%',
+                      padding: '11px',
+                      borderRadius: '12px',
+                      border: 'none',
+                      background: 'linear-gradient(135deg, #4ade80, #16a34a)',
+                      color: '#08090d',
+                      fontWeight: 900,
+                      fontSize: '0.82rem',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    ✅ J&apos;ai récupéré ma Cire Offerte (Repartir à 0/5)
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={openClientCameraScanner}
+                  style={{
+                    width: '100%',
+                    padding: '13px 14px',
+                    borderRadius: '16px',
+                    border: '1.5px solid #fff8dc',
+                    background: 'linear-gradient(135deg, #e2b053 0%, #b8860b 100%)',
+                    color: '#08090d',
+                    fontWeight: 900,
+                    fontSize: '0.88rem',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '9px',
+                    boxShadow: '0 10px 25px rgba(226, 176, 83, 0.4)'
+                  }}
+                >
+                  <Camera size={20} />
+                  <span>J&apos;ai fini ma coupe : Scanner le QR du Salon (+1 Visite)</span>
+                </button>
+              )}
+            </div>
+
             {/* Client QR Code to be Scanned by Barber */}
             <div style={{ textAlign: 'center' }}>
               <QrCodeSvg
                 value={`MAZAGAN:${activeClient.code}:${activeClient.id}`}
-                size={158}
+                size={145}
                 label={activeClient.code}
               />
               <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary)', marginTop: '0.6rem' }}>
-                Présentez ce QR Code au coiffeur à chaque passage.<br />
+                Scannez le QR Code au comptoir après votre coupe (ou présentez ce code au coiffeur).<br />
                 <b style={{ color: 'var(--accent-gold)' }}>Après 5 visites : 1 Cire Coiffante est OFFERTE !</b>
               </div>
             </div>
@@ -558,6 +692,106 @@ const ClientLoyaltyView = ({ onBackToStaff }) => {
               </button>
             </div>
           </div>
+
+          {/* Camera QR Scanner Modal for Client when scanning the Salon Counter QR Code */}
+          <AnimatePresence>
+            {showQrScannerModal && (
+              <div
+                style={{
+                  position: 'fixed',
+                  inset: 0,
+                  background: 'rgba(0,0,0,0.88)',
+                  backdropFilter: 'blur(12px)',
+                  zIndex: 4500,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '1rem'
+                }}
+              >
+                <motion.div
+                  initial={{ scale: 0.9, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0.9, opacity: 0 }}
+                  className="glass-card"
+                  style={{
+                    width: '100%',
+                    maxWidth: '400px',
+                    padding: '1.35rem',
+                    border: '1.5px solid var(--accent-gold)',
+                    position: 'relative',
+                    textAlign: 'center'
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={closeClientCameraScanner}
+                    style={{
+                      position: 'absolute',
+                      top: '0.9rem',
+                      right: '0.9rem',
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'white',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <X size={22} />
+                  </button>
+
+                  <div style={{ fontSize: '0.7rem', color: 'var(--accent-gold)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '1px' }}>
+                    VALIDATION DE VOTRE COUPE
+                  </div>
+                  <h3 style={{ fontSize: '1.08rem', fontWeight: 800, marginTop: '4px', marginBottom: '0.6rem' }}>
+                    Scannez le QR Code du Salon Mazagan
+                  </h3>
+                  <p style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '0.9rem' }}>
+                    Pointez la caméra vers le QR Code affiché au comptoir ou sur le téléphone de votre coiffeur pour ajouter <b>+1 visite</b> ({currentStamps}/{stampsGoal}).
+                  </p>
+
+                  {/* Live Camera Viewfinder */}
+                  <div
+                    style={{
+                      width: '100%',
+                      height: '210px',
+                      borderRadius: '18px',
+                      overflow: 'hidden',
+                      background: '#05060a',
+                      border: '2px dashed var(--accent-gold)',
+                      position: 'relative',
+                      marginBottom: '1rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center'
+                    }}
+                  >
+                    <video
+                      ref={videoRef}
+                      autoPlay
+                      playsInline
+                      muted
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
+                    {cameraError && (
+                      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '1rem', background: 'rgba(8,9,13,0.9)' }}>
+                        <QrCode size={42} color="var(--accent-gold)" style={{ marginBottom: '8px' }} />
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{cameraError}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleConfirmSalonQrScan}
+                    className="btn-primary"
+                    style={{ width: '100%', padding: '13px', fontSize: '0.9rem' }}
+                  >
+                    <CheckCircle2 size={18} /> Valider le scan du QR Code Salon (+1 Visite)
+                  </button>
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>
         </>
       )}
     </div>

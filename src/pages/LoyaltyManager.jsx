@@ -112,7 +112,7 @@ const LoyaltyManager = ({ onOpenClientCardView }) => {
     }
   };
 
-  const salonLoyaltyUrl = `${window.location.origin}/?fidelity=1`;
+  const salonLoyaltyUrl = `${window.location.origin}/?fidelity=1&scan=1`;
 
   return (
     <div className="loyalty-manager animate-in">
