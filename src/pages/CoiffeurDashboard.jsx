@@ -1,10 +1,11 @@
 import React, { useState, useMemo } from 'react';
 import { useAppContext } from '../context/AppContext';
-import { Scissors, CreditCard, Banknote, CheckCircle2, ShoppingBag, Baby, UserCheck, MapPin, Trash2 } from 'lucide-react';
+import { Scissors, CreditCard, Banknote, CheckCircle2, ShoppingBag, Baby, UserCheck, MapPin, Trash2, QrCode, Gift } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
-const CoiffeurDashboard = () => {
-  const { salons, services, transactions, addTransaction, cancelTransaction, getStats, currentUser } = useAppContext();
+const CoiffeurDashboard = ({ onOpenLoyaltyTab }) => {
+  const { salons, services, transactions, addTransaction, cancelTransaction, getStats, currentUser, loyaltyClients, scanClientQrCode } = useAppContext();
+  const [selectedLoyaltyClientId, setSelectedLoyaltyClientId] = useState('');
   
   // Get only salons this user is assigned to (with safe string/number matching)
   const userSalons = useMemo(() => {
@@ -136,6 +137,94 @@ const CoiffeurDashboard = () => {
             </motion.button>
           );
         })}
+      </div>
+
+      {/* Quick Loyalty QR Stamp Bar (5 Scans = Avantage + Push) */}
+      <div
+        className="glass-card"
+        style={{
+          padding: '0.9rem 1rem',
+          marginBottom: '1rem',
+          border: '1px solid rgba(226, 176, 83, 0.35)',
+          background: 'linear-gradient(135deg, rgba(226, 176, 83, 0.12), rgba(15, 17, 26, 0.95))'
+        }}
+      >
+        <div className="flex-between" style={{ marginBottom: '0.55rem', flexWrap: 'wrap', gap: '6px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+            <QrCode size={17} color="var(--accent-gold)" />
+            <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--accent-gold)', textTransform: 'uppercase' }}>
+              Carte Fidélité Client (5 Scans QR)
+            </span>
+          </div>
+          {onOpenLoyaltyTab && (
+            <button
+              type="button"
+              onClick={onOpenLoyaltyTab}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--accent-cyan)',
+                fontSize: '0.74rem',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              QR Comptoir & Push →
+            </button>
+          )}
+        </div>
+
+        <div style={{ display: 'flex', gap: '8px' }}>
+          <select
+            value={selectedLoyaltyClientId || loyaltyClients[0]?.id || ''}
+            onChange={(e) => setSelectedLoyaltyClientId(e.target.value)}
+            className="glass"
+            style={{
+              flex: 1,
+              padding: '9px 10px',
+              borderRadius: '10px',
+              color: 'white',
+              background: '#0c0e17',
+              border: '1px solid rgba(226, 176, 83, 0.3)',
+              fontSize: '0.8rem',
+              fontWeight: 700
+            }}
+          >
+            {loyaltyClients.map(c => (
+              <option key={c.id} value={c.id}>
+                {c.name} ({c.stamps}/5 scans • {c.code})
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={async () => {
+              const targetId = selectedLoyaltyClientId || loyaltyClients[0]?.id;
+              if (!targetId) return;
+              const res = await scanClientQrCode(targetId, selectedSalonId);
+              if (res.success) {
+                triggerFeedback(res.message, 'success');
+              }
+            }}
+            style={{
+              background: 'linear-gradient(135deg, #e2b053, #b8860b)',
+              color: '#08090d',
+              border: 'none',
+              padding: '9px 13px',
+              borderRadius: '10px',
+              fontSize: '0.78rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '5px',
+              whiteSpace: 'nowrap'
+            }}
+          >
+            <QrCode size={15} /> +1 Scan QR
+          </button>
+        </div>
       </div>
 
       {/* Personal Daily Stats */}

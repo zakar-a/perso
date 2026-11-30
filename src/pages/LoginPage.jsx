@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { useAppContext } from '../context/AppContext';
-import { LogIn, User, Lock, AlertCircle } from 'lucide-react';
+import { LogIn, User, Lock, AlertCircle, QrCode } from 'lucide-react';
 import { motion } from 'framer-motion';
 
-const LoginPage = () => {
+const LoginPage = ({ onOpenClientWallet }) => {
   const { login } = useAppContext();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -143,7 +143,35 @@ const LoginPage = () => {
           </button>
         </form>
 
-        <div style={{ textAlign: 'center', marginTop: '2rem' }}>
+        {onOpenClientWallet && (
+          <div style={{ marginTop: '1.25rem', paddingTop: '1.25rem', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+            <button
+              type="button"
+              onClick={onOpenClientWallet}
+              className="glass"
+              style={{
+                width: '100%',
+                padding: '12px',
+                borderRadius: '14px',
+                border: '1px solid rgba(226, 176, 83, 0.45)',
+                background: 'rgba(226, 176, 83, 0.12)',
+                color: 'var(--accent-gold)',
+                fontWeight: 800,
+                fontSize: '0.84rem',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px'
+              }}
+            >
+              <QrCode size={18} />
+              Carte de Fidélité Client (Apple / Google Wallet)
+            </button>
+          </div>
+        )}
+
+        <div style={{ textAlign: 'center', marginTop: '1.5rem' }}>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>
             BarberShop Manager © 2026<br/>
             Contactez le patron pour obtenir vos accès

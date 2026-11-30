@@ -4,11 +4,30 @@ import LoginPage from './pages/LoginPage';
 import PatronDashboard from './pages/PatronDashboard';
 import CoiffeurDashboard from './pages/CoiffeurDashboard';
 import AdminSettings from './pages/AdminSettings';
-import { Users, LayoutDashboard, Scissors, LogOut, Settings, X, BellRing, Store } from 'lucide-react';
+import LoyaltyManager from './pages/LoyaltyManager';
+import ClientLoyaltyView from './pages/ClientLoyaltyView';
+import { LayoutDashboard, Scissors, LogOut, Settings, X, BellRing, Store, QrCode, Wallet } from 'lucide-react';
 
 const AppContent = () => {
-  const { currentUser, logout, loading, error, dailyRecapModal, setDailyRecapModal } = useAppContext();
+  const {
+    currentUser,
+    logout,
+    loading,
+    error,
+    dailyRecapModal,
+    setDailyRecapModal,
+    lockScreenPushPreview,
+    setLockScreenPushPreview
+  } = useAppContext();
+
   const [activeTab, setActiveTab] = useState('dashboard');
+  const [clientWalletMode, setClientWalletMode] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('fidelity') === '1' || Boolean(params.get('code'));
+    }
+    return false;
+  });
 
   // Handle automatic role-based tab selection on login
   useEffect(() => {
@@ -16,6 +35,104 @@ const AppContent = () => {
       setActiveTab(currentUser.role === 'patron' ? 'dashboard' : 'prestation');
     }
   }, [currentUser]);
+
+  // Global Lock-Screen Apple / Google Wallet Push Notification Overlay
+  const renderLockScreenWalletToast = () => {
+    if (!lockScreenPushPreview) return null;
+    return (
+      <div
+        style={{
+          position: 'fixed',
+          top: '12px',
+          left: '12px',
+          right: '12px',
+          zIndex: 5000,
+          display: 'flex',
+          justifyContent: 'center',
+          pointerEvents: 'none'
+        }}
+      >
+        <div
+          className="animate-in"
+          style={{
+            pointerEvents: 'auto',
+            width: '100%',
+            maxWidth: '430px',
+            background: 'rgba(18, 20, 30, 0.96)',
+            backdropFilter: 'blur(20px)',
+            WebkitBackdropFilter: 'blur(20px)',
+            border: '1.5px solid rgba(226, 176, 83, 0.6)',
+            borderRadius: '22px',
+            padding: '12px 14px',
+            boxShadow: '0 20px 45px rgba(0, 0, 0, 0.8)',
+            color: 'white'
+          }}
+        >
+          <div className="flex-between" style={{ marginBottom: '6px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+              <img
+                src="/barber-logo.png"
+                alt="Mazagan Wallet"
+                style={{ width: '22px', height: '22px', borderRadius: '6px', background: '#08090d', padding: '2px' }}
+              />
+              <span style={{ fontSize: '0.68rem', fontWeight: 800, letterSpacing: '1px', color: 'var(--accent-gold)', textTransform: 'uppercase' }}>
+                APPLE / GOOGLE WALLET • ÉCRAN VERROUILLÉ
+              </span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span style={{ fontSize: '0.66rem', color: 'var(--text-secondary)' }}>
+                maintenant ({lockScreenPushPreview.time})
+              </span>
+              <button
+                type="button"
+                onClick={() => setLockScreenPushPreview(null)}
+                style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: 0 }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+          </div>
+
+          <div style={{ fontWeight: 800, fontSize: '0.88rem', marginBottom: '3px', color: '#ffffff' }}>
+            {lockScreenPushPreview.title}
+          </div>
+          <div style={{ fontSize: '0.78rem', color: '#e2e8f0', lineHeight: 1.35 }}>
+            {lockScreenPushPreview.body}
+          </div>
+
+          {lockScreenPushPreview.walletPassInfo && (
+            <div
+              style={{
+                marginTop: '8px',
+                paddingTop: '7px',
+                borderTop: '1px solid rgba(255,255,255,0.08)',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                fontSize: '0.68rem',
+                color: 'var(--accent-gold)',
+                fontWeight: 800
+              }}
+            >
+              <span>{lockScreenPushPreview.walletPassInfo.badge}</span>
+              <span>
+                {lockScreenPushPreview.walletPassInfo.stamps}/{lockScreenPushPreview.walletPassInfo.goal} SCANS
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  if (clientWalletMode) {
+    return (
+      <>
+        {renderLockScreenWalletToast()}
+        <ClientLoyaltyView onBackToStaff={() => setClientWalletMode(false)} />
+      </>
+    );
+  }
 
   if (error) {
     return (
@@ -41,50 +158,87 @@ const AppContent = () => {
   }
 
   if (!currentUser) {
-    return <LoginPage />;
+    return (
+      <>
+        {renderLockScreenWalletToast()}
+        <LoginPage onOpenClientWallet={() => setClientWalletMode(true)} />
+      </>
+    );
   }
 
   return (
     <div className="container">
+      {renderLockScreenWalletToast()}
+
       {/* Header */}
       <header className="flex-between" style={{ marginBottom: '1.1rem', marginTop: '0.25rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
           <img src="/barber-logo.png" alt="BarberShop Manager" style={{ height: '38px', flexShrink: 0 }} />
           <div style={{ minWidth: 0 }}>
             <h1 style={{ fontSize: '1.1rem', fontWeight: 700, letterSpacing: '0.5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {activeTab === 'dashboard' ? 'Tableau de Bord' : 
-               activeTab === 'prestation' ? 'Espace Prestation' : 'Administration'}
+              {activeTab === 'dashboard'
+                ? 'Tableau de Bord'
+                : activeTab === 'prestation'
+                ? 'Espace Prestation'
+                : activeTab === 'fidelite'
+                ? 'Fidélité Wallet & Push'
+                : 'Administration'}
             </h1>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.75rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {currentUser.name} • {currentUser.role === 'patron' ? 'Administrateur' : 'Coiffeur'}
             </p>
           </div>
         </div>
-        <button 
-          type="button"
-          onClick={logout}
-          style={{ 
-            background: 'var(--surface-color)', 
-            border: '1px solid var(--surface-border)',
-            color: 'var(--text-secondary)',
-            padding: '10px', 
-            borderRadius: '12px', 
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0
-          }}
-          title="Déconnexion"
-        >
-          <LogOut size={18} />
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+          <button
+            type="button"
+            onClick={() => setClientWalletMode(true)}
+            style={{
+              background: 'rgba(226, 176, 83, 0.14)',
+              border: '1px solid rgba(226, 176, 83, 0.35)',
+              color: 'var(--accent-gold)',
+              padding: '9px 10px',
+              borderRadius: '12px',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '5px',
+              fontSize: '0.73rem',
+              fontWeight: 700
+            }}
+            title="Aperçu Carte Client Apple / Google Wallet"
+          >
+            <Wallet size={16} />
+            <span>Wallet</span>
+          </button>
+
+          <button 
+            type="button"
+            onClick={logout}
+            style={{ 
+              background: 'var(--surface-color)', 
+              border: '1px solid var(--surface-border)',
+              color: 'var(--text-secondary)',
+              padding: '10px', 
+              borderRadius: '12px', 
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0
+            }}
+            title="Déconnexion"
+          >
+            <LogOut size={18} />
+          </button>
+        </div>
       </header>
 
       {/* Main Content */}
       <main className="animate-in">
         {activeTab === 'dashboard' && currentUser.role === 'patron' && <PatronDashboard />}
-        {activeTab === 'prestation' && <CoiffeurDashboard />}
+        {activeTab === 'prestation' && <CoiffeurDashboard onOpenLoyaltyTab={() => setActiveTab('fidelite')} />}
+        {activeTab === 'fidelite' && <LoyaltyManager onOpenClientCardView={() => setClientWalletMode(true)} />}
         {activeTab === 'admin' && currentUser.role === 'patron' && <AdminSettings />}
       </main>
 
@@ -196,6 +350,14 @@ const AppContent = () => {
         >
           <Scissors size={22} />
           <span>Ventes</span>
+        </button>
+        <button 
+          type="button"
+          className={`nav-item ${activeTab === 'fidelite' ? 'active' : ''}`} 
+          onClick={() => setActiveTab('fidelite')}
+        >
+          <QrCode size={22} />
+          <span>Fidélité & Push</span>
         </button>
         {currentUser.role === 'patron' && (
           <button 
