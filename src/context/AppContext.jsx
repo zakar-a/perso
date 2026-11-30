@@ -67,6 +67,7 @@ export const AppProvider = ({ children }) => {
 
   // Live Lock-Screen Wallet Notification Preview Banner
   const [lockScreenPushPreview, setLockScreenPushPreview] = useState(null);
+  const loyaltyChannelRef = React.useRef(null);
 
   useEffect(() => {
     localStorage.setItem('mazagan_loyalty_clients_v2', JSON.stringify(loyaltyClients));
@@ -79,6 +80,57 @@ export const AppProvider = ({ children }) => {
   useEffect(() => {
     localStorage.setItem('mazagan_push_campaigns_v2', JSON.stringify(pushCampaigns));
   }, [pushCampaigns]);
+
+  // Realtime Multi-Phone Sync via Supabase Broadcast (updates client cards & pushes live across phones!)
+  useEffect(() => {
+    if (!supabase) return;
+
+    const channel = supabase
+      .channel('mazagan-loyalty-live', {
+        config: { broadcast: { self: false } }
+      })
+      .on('broadcast', { event: 'client_upsert' }, ({ payload }) => {
+        if (!payload?.client) return;
+        setLoyaltyClients(prev => {
+          const exists = prev.some(c => c.id === payload.client.id);
+          return exists
+            ? prev.map(c => (c.id === payload.client.id ? payload.client : c))
+            : [payload.client, ...prev];
+        });
+      })
+      .on('broadcast', { event: 'push_broadcast' }, ({ payload }) => {
+        if (!payload) return;
+        if (payload.campaign) {
+          setPushCampaigns(prev => [payload.campaign, ...prev]);
+        }
+        // Trigger the push notification directly on the client's phone!
+        setLockScreenPushPreview({
+          id: 'lpush-' + Date.now(),
+          title: payload.title,
+          body: payload.body,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          walletPassInfo: payload.walletPassInfo || null
+        });
+        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+          try {
+            new Notification(payload.title, {
+              body: payload.body,
+              icon: '/barber-logo.png',
+              badge: '/barber-logo.png'
+            });
+          } catch {
+            // fallback
+          }
+        }
+      })
+      .subscribe();
+
+    loyaltyChannelRef.current = channel;
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
 
   // Data Fetching from Supabase
   useEffect(() => {
@@ -456,7 +508,20 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  const triggerSystemAndWalletPush = async ({ title, body, tag = 'mazagan-wallet-push', walletPassInfo = null }) => {
+  const triggerSystemAndWalletPush = async ({ title, body, tag = 'mazagan-wallet-push', walletPassInfo = null, broadcastToClients = true, campaign = null }) => {
+    // 0. Broadcast in real-time to all connected client phones via Supabase Realtime
+    if (broadcastToClients && loyaltyChannelRef.current) {
+      try {
+        loyaltyChannelRef.current.send({
+          type: 'broadcast',
+          event: 'push_broadcast',
+          payload: { title, body, walletPassInfo, campaign }
+        });
+      } catch (e) {
+        console.warn('Broadcast warning:', e);
+      }
+    }
+
     // 1. Show realistic Apple/Google Wallet lock-screen notification banner inside the app
     setLockScreenPushPreview({
       id: 'lpush-' + Date.now(),
@@ -535,6 +600,13 @@ export const AppProvider = ({ children }) => {
 
     setLoyaltyClients(prev => [newClient, ...prev]);
     localStorage.setItem('mazagan_active_client_id', newClient.id);
+    if (loyaltyChannelRef.current) {
+      loyaltyChannelRef.current.send({
+        type: 'broadcast',
+        event: 'client_upsert',
+        payload: { client: newClient }
+      });
+    }
     return newClient;
   };
 
@@ -563,6 +635,13 @@ export const AppProvider = ({ children }) => {
     };
 
     setLoyaltyClients(prev => prev.map(c => (c.id === target.id ? updatedClient : c)));
+    if (loyaltyChannelRef.current) {
+      loyaltyChannelRef.current.send({
+        type: 'broadcast',
+        event: 'client_upsert',
+        payload: { client: updatedClient }
+      });
+    }
 
     if (reachedFifthScan) {
       // Upon 5 QR scans: unlock Free Hair Wax ("1 Cire Offerte") + trigger push notification!
@@ -629,6 +708,13 @@ export const AppProvider = ({ children }) => {
     };
 
     setLoyaltyClients(prev => prev.map(c => (c.id === clientId ? updated : c)));
+    if (loyaltyChannelRef.current) {
+      loyaltyChannelRef.current.send({
+        type: 'broadcast',
+        event: 'client_upsert',
+        payload: { client: updated }
+      });
+    }
 
     await triggerSystemAndWalletPush({
       title: `🎁 Cire Offerte Remise • ${updated.name}`,
