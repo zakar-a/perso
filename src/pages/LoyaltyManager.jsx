@@ -132,7 +132,7 @@ const LoyaltyManager = ({ onOpenClientCardView }) => {
               APPLE WALLET & GOOGLE WALLET • ZÉRO FAUTEUIL VIDE
             </div>
             <h2 style={{ fontSize: '1.1rem', fontWeight: 800 }}>
-              Carte de Fidélité (5 Scans QR) & Push Auto
+              Carte de Fidélité (5 Visites = 1 Cire Offerte)
             </h2>
           </div>
 
@@ -406,7 +406,7 @@ const LoyaltyManager = ({ onOpenClientCardView }) => {
                           type="button"
                           onClick={async () => {
                             await redeemClientReward(client.id);
-                            showToast(`🎁 Avantage 5/5 validé pour ${client.name} ! Compteur remis à 0/5.`, 'gold');
+                            showToast(`🎁 Cire Offerte remise à ${client.name} ! Compteur remis à 0/5.`, 'gold');
                           }}
                           style={{
                             background: 'linear-gradient(135deg, #e2b053, #b8860b)',
@@ -422,7 +422,7 @@ const LoyaltyManager = ({ onOpenClientCardView }) => {
                             gap: '5px'
                           }}
                         >
-                          <Gift size={15} /> Valider 5/5 & Reset
+                          <Gift size={15} /> Offrir la Cire (5/5) & Reset
                         </button>
                       ) : (
                         <button
@@ -857,7 +857,7 @@ const LoyaltyManager = ({ onOpenClientCardView }) => {
             Scannez pour activer votre Carte de Fidélité Wallet
           </h3>
           <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '1.1rem' }}>
-            Aucune application à télécharger • S&apos;ajoute dans Apple Wallet ou Google Wallet en 3 secondes • <b style={{ color: 'var(--accent-gold)' }}>5 scans = Avantage VIP & Alertes places dispo</b>
+            Aucune application à télécharger • S&apos;ajoute dans Apple Wallet ou Google Wallet en 3 secondes • <b style={{ color: 'var(--accent-gold)' }}>Après 5 visites = 1 Cire Offerte 🎁</b>
           </p>
 
           <div style={{ marginBottom: '1.1rem' }}>

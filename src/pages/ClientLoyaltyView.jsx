@@ -359,10 +359,10 @@ const ClientLoyaltyView = ({ onBackToStaff }) => {
             >
               <div className="flex-between" style={{ marginBottom: '0.7rem', padding: '0 4px' }}>
                 <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#e2e8f0', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                  Progression Carte ({stampsGoal} scans = Avantage VIP)
+                  {stampsGoal} Visites = 1 Cire Offerte 🎁
                 </span>
                 <span style={{ fontSize: '0.72rem', fontWeight: 800, color: isRewardUnlocked ? '#4ade80' : 'var(--accent-gold)' }}>
-                  {isRewardUnlocked ? '🎉 5/5 Débloqué !' : `Plus que ${stampsGoal - currentStamps} scan(s)`}
+                  {isRewardUnlocked ? '🎉 1 Cire Offerte débloquée !' : `Plus que ${stampsGoal - currentStamps} visite(s)`}
                 </span>
               </div>
 
@@ -445,7 +445,7 @@ const ClientLoyaltyView = ({ onBackToStaff }) => {
               />
               <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary)', marginTop: '0.6rem' }}>
                 Présentez ce QR Code au coiffeur à chaque passage.<br />
-                <b style={{ color: 'var(--accent-gold)' }}>Au 5ème scan :</b> avantage débloqué & alertes places disponibles !
+                <b style={{ color: 'var(--accent-gold)' }}>Après 5 visites : 1 Cire Coiffante est OFFERTE !</b>
               </div>
             </div>
           </motion.div>

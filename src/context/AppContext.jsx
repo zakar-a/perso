@@ -88,14 +88,14 @@ const getInitialLoyaltyClients = () => {
 
 const INITIAL_LOYALTY_CONFIG = {
   stampsGoal: 5,
-  rewardLabel: 'Coupe ou Barbe VIP Offerte / Avantage Habitué',
+  rewardLabel: '1 Cire Offerte',
   proximityTriggerEnabled: true,
   proximityMessage: 'Vous passez devant Mazagan Barber ! Un fauteuil est libre tout de suite — passez vous rafraîchir sans attente.',
   autoQuietSlotPushEnabled: true,
   quietSlotIntervalMinutes: 180,
   quietSlotDefaultMessage: 'Le salon est calme cet après-midi : des places sont disponibles immédiatement chez Mazagan Barber !',
   auto5WeeksReminderEnabled: true,
-  fiveWeeksMessageTemplate: "Salut {name}, ça fait 5 semaines qu'on ne t'a pas vu chez Mazagan Barber ! Ton fauteuil t'attend (Carte fidélité : {stamps}/5 scans)."
+  fiveWeeksMessageTemplate: "Salut {name}, ça fait 5 semaines qu'on ne t'a pas vu chez Mazagan Barber ! Ton fauteuil t'attend (Carte fidélité : {stamps}/5 visites avant ta Cire offerte)."
 };
 
 export const AppProvider = ({ children }) => {
@@ -117,7 +117,7 @@ export const AppProvider = ({ children }) => {
   });
 
   const [loyaltyConfig, setLoyaltyConfig] = useState(() => {
-    const saved = localStorage.getItem('mazagan_loyalty_config_v1');
+    const saved = localStorage.getItem('mazagan_loyalty_config_v2');
     return saved ? { ...INITIAL_LOYALTY_CONFIG, ...JSON.parse(saved) } : INITIAL_LOYALTY_CONFIG;
   });
 
@@ -153,7 +153,7 @@ export const AppProvider = ({ children }) => {
   }, [loyaltyClients]);
 
   useEffect(() => {
-    localStorage.setItem('mazagan_loyalty_config_v1', JSON.stringify(loyaltyConfig));
+    localStorage.setItem('mazagan_loyalty_config_v2', JSON.stringify(loyaltyConfig));
   }, [loyaltyConfig]);
 
   useEffect(() => {
@@ -646,9 +646,9 @@ export const AppProvider = ({ children }) => {
     setLoyaltyClients(prev => prev.map(c => (c.id === target.id ? updatedClient : c)));
 
     if (reachedFifthScan) {
-      // Upon 5 QR scans: unlock reward + trigger VIP available seats push notification!
-      const title = `🎉 5/5 Scans QR atteints • Carte Mazagan (${updatedClient.name})`;
-      const body = `Bravo ${updatedClient.name} ! Vos 5 scans sont validés (${loyaltyConfig.rewardLabel}). Des places sont disponibles au salon pour en profiter !`;
+      // Upon 5 QR scans: unlock Free Hair Wax ("1 Cire Offerte") + trigger push notification!
+      const title = `🎉 5/5 Visites • 1 Cire Offerte pour ${updatedClient.name} !`;
+      const body = `Bravo ${updatedClient.name} ! Vos 5 visites sont validées : 1 CIRE EST OFFERTE chez Mazagan Barber !`;
 
       await triggerSystemAndWalletPush({
         title,
@@ -658,7 +658,7 @@ export const AppProvider = ({ children }) => {
           clientName: updatedClient.name,
           stamps: updatedStamps,
           goal,
-          badge: '5/5 SCANS • AVANTAGE DÉBLOQUÉ + PUSH PLACES DISPO ACTIVÉ'
+          badge: '🎁 5/5 VISITES • 1 CIRE OFFERTE DÉBLOQUÉE'
         }
       });
 
@@ -675,14 +675,14 @@ export const AppProvider = ({ children }) => {
       ]);
     } else {
       await triggerSystemAndWalletPush({
-        title: `✅ Scan QR Validé (${updatedStamps}/${goal}) • Mazagan Wallet`,
-        body: `Carte de ${updatedClient.name} mise à jour dans ${updatedClient.walletType || 'Apple / Google Wallet'} : plus que ${goal - updatedStamps} passage(s) avant le 5ème scan !`,
+        title: `✅ Visite Validée (${updatedStamps}/${goal}) • Mazagan Wallet`,
+        body: `Carte de ${updatedClient.name} mise à jour dans ${updatedClient.walletType || 'Apple / Google Wallet'} : plus que ${goal - updatedStamps} visite(s) avant votre Cire Offerte !`,
         tag: 'mazagan-scan-update',
         walletPassInfo: {
           clientName: updatedClient.name,
           stamps: updatedStamps,
           goal,
-          badge: `TAMPON ${updatedStamps}/${goal} VALIDÉ`
+          badge: `VISITE ${updatedStamps}/${goal} • OBJECTIF : 1 CIRE OFFERTE`
         }
       });
     }
@@ -692,8 +692,8 @@ export const AppProvider = ({ children }) => {
       reachedFifthScan,
       client: updatedClient,
       message: reachedFifthScan
-        ? `🎉 5/5 Scans atteints pour ${updatedClient.name} ! Avantage débloqué & Push activé.`
-        : `✅ Scan validé pour ${updatedClient.name} (${updatedStamps}/${goal})`
+        ? `🎉 5/5 Visites atteintes pour ${updatedClient.name} ! 1 CIRE OFFERTE débloquée.`
+        : `✅ Scan validé pour ${updatedClient.name} (${updatedStamps}/${goal} avant la Cire offerte)`
     };
   };
 
@@ -712,8 +712,8 @@ export const AppProvider = ({ children }) => {
     setLoyaltyClients(prev => prev.map(c => (c.id === clientId ? updated : c)));
 
     await triggerSystemAndWalletPush({
-      title: `🎁 Avantage Fidélité Utilisé • ${updated.name}`,
-      body: `Nouveau cycle de 5 scans démarré (0/5). À très vite chez Mazagan Barber : nous vous préviendrons dès qu'un fauteuil est disponible !`,
+      title: `🎁 Cire Offerte Remise • ${updated.name}`,
+      body: `Votre Cire Offerte (5 visites) a bien été remise ! Nouveau cycle de 5 visites démarré (0/5) chez Mazagan Barber.`,
       tag: 'mazagan-reward-redeem'
     });
 
