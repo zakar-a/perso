@@ -6,7 +6,8 @@ import CoiffeurDashboard from './pages/CoiffeurDashboard';
 import AdminSettings from './pages/AdminSettings';
 import LoyaltyManager from './pages/LoyaltyManager';
 import ClientLoyaltyView from './pages/ClientLoyaltyView';
-import { LayoutDashboard, Scissors, LogOut, Settings, X, BellRing, Store, QrCode, Wallet } from 'lucide-react';
+import QrCodeSvg from './components/QrCodeSvg';
+import { LayoutDashboard, Scissors, LogOut, Settings, X, BellRing, Store, QrCode, Wallet, Printer } from 'lucide-react';
 
 const AppContent = () => {
   const {
@@ -21,6 +22,7 @@ const AppContent = () => {
   } = useAppContext();
 
   const [activeTab, setActiveTab] = useState('dashboard');
+  const [showQuickQrModal, setShowQuickQrModal] = useState(false);
   const [clientWalletMode, setClientWalletMode] = useState(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
@@ -192,6 +194,29 @@ const AppContent = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
           <button
             type="button"
+            onClick={() => setShowQuickQrModal(true)}
+            style={{
+              background: 'linear-gradient(135deg, #e2b053, #b8860b)',
+              border: 'none',
+              color: '#08090d',
+              padding: '9px 11px',
+              borderRadius: '12px',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '5px',
+              fontSize: '0.75rem',
+              fontWeight: 800,
+              boxShadow: '0 4px 14px rgba(226, 176, 83, 0.35)'
+            }}
+            title="Afficher le QR Code du Salon à faire scanner au client"
+          >
+            <QrCode size={16} />
+            <span>QR Code</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setClientWalletMode(true)}
             style={{
               background: 'rgba(226, 176, 83, 0.14)',
@@ -209,7 +234,7 @@ const AppContent = () => {
             title="Aperçu Carte Client Apple / Google Wallet"
           >
             <Wallet size={16} />
-            <span>Wallet</span>
+            <span>Carte</span>
           </button>
 
           <button 
@@ -241,6 +266,102 @@ const AppContent = () => {
         {activeTab === 'fidelite' && <LoyaltyManager onOpenClientCardView={() => setClientWalletMode(true)} />}
         {activeTab === 'admin' && currentUser.role === 'patron' && <AdminSettings />}
       </main>
+
+      {/* Instant Salon QR Code Modal (Accessible in 1 tap from the top bar anywhere) */}
+      {showQuickQrModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.86)',
+            backdropFilter: 'blur(12px)',
+            zIndex: 4500,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem'
+          }}
+        >
+          <div
+            className="glass-card animate-in"
+            style={{
+              width: '100%',
+              maxWidth: '400px',
+              padding: '1.5rem',
+              border: '1.5px solid var(--accent-gold)',
+              textAlign: 'center',
+              position: 'relative'
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setShowQuickQrModal(false)}
+              style={{
+                position: 'absolute',
+                top: '1rem',
+                right: '1rem',
+                background: 'transparent',
+                border: 'none',
+                color: 'white',
+                cursor: 'pointer'
+              }}
+            >
+              <X size={22} />
+            </button>
+
+            <div style={{ fontSize: '0.7rem', color: 'var(--accent-gold)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '1px' }}>
+              MAZAGAN BARBER SHOP • COMPTOIR
+            </div>
+            <h3 style={{ fontSize: '1.15rem', fontWeight: 800, marginTop: '4px', marginBottom: '0.35rem' }}>
+              QR Code Fidélité à faire scanner au client
+            </h3>
+            <p style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '1.1rem' }}>
+              Le client scanne ce QR Code avec son téléphone après sa coupe : <b style={{ color: 'var(--accent-gold)' }}>+1 visite ajoutée (5 visites = 1 Cire Offerte 🎁)</b>
+            </p>
+
+            <div style={{ marginBottom: '1.1rem' }}>
+              <QrCodeSvg
+                value={`${window.location.origin}/?fidelity=1&scan=1`}
+                size={210}
+                label="SCANNEZ APRÈS VOTRE COUPE"
+              />
+            </div>
+
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowQuickQrModal(false);
+                  setClientWalletMode(true);
+                }}
+                className="btn-primary"
+                style={{ flex: 1, padding: '11px', fontSize: '0.8rem' }}
+              >
+                <Wallet size={16} /> Simuler le scan client
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="glass"
+                style={{
+                  padding: '11px 14px',
+                  borderRadius: '12px',
+                  border: '1px solid rgba(226, 176, 83, 0.4)',
+                  color: 'var(--accent-gold)',
+                  fontWeight: 700,
+                  fontSize: '0.8rem',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '5px'
+                }}
+              >
+                <Printer size={16} /> Imprimer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 20h Daily Recap Notification Modal for Patron */}
       {dailyRecapModal && currentUser.role === 'patron' && (

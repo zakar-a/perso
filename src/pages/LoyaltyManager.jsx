@@ -39,7 +39,7 @@ const LoyaltyManager = ({ onOpenClientCardView }) => {
   } = useAppContext();
 
   const isPatron = currentUser?.role === 'patron';
-  const [subTab, setSubTab] = useState('scan'); // 'scan' | 'push' | '5weeks' | 'qr_salon'
+  const [subTab, setSubTab] = useState('qr_salon'); // Default directly to the Salon Counter QR Code!
   const [searchQuery, setSearchQuery] = useState('');
   const [qrInputCode, setQrInputCode] = useState('');
   const [feedback, setFeedback] = useState(null);
@@ -238,14 +238,14 @@ const LoyaltyManager = ({ onOpenClientCardView }) => {
       >
         {(isPatron
           ? [
-              { key: 'scan', label: '1. Scan QR (5/5)' },
-              { key: 'push', label: '2. Push Places' },
-              { key: '5weeks', label: `3. +5 Sem. (${inactive5WeeksClients.length})` },
-              { key: 'qr_salon', label: 'QR Comptoir' }
+              { key: 'qr_salon', label: '📱 QR Code Salon' },
+              { key: 'scan', label: 'Suivi Clients (5/5)' },
+              { key: 'push', label: 'Push Places' },
+              { key: '5weeks', label: `+5 Sem. (${inactive5WeeksClients.length})` }
             ]
           : [
-              { key: 'scan', label: '1. Scanner QR Client (5/5)' },
-              { key: 'qr_salon', label: '2. QR Code Comptoir' }
+              { key: 'qr_salon', label: '📱 QR Code Salon (À scanner)' },
+              { key: 'scan', label: 'Liste Clients (5/5)' }
             ]
         ).map(t => (
           <button
