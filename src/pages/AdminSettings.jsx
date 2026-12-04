@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useAppContext } from '../context/AppContext';
-import { UserPlus, Shield, Scissors, MapPin, Check, Plus, X, Trash2, Edit2, Store, BellRing, Send, Navigation, Clock, Gift, Crown, CheckCircle2 } from 'lucide-react';
+import { UserPlus, Shield, Scissors, MapPin, Check, Plus, X, Trash2, Edit2, Store, BellRing, Send, Navigation, Clock, Gift, Crown, CheckCircle2, Wallet } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const AdminSettings = () => {
@@ -15,7 +15,8 @@ const AdminSettings = () => {
     triggerProximityLockScreenPush,
     sendQuietSlotBroadcastPush,
     getInactiveClients5Weeks,
-    send5WeeksInactivityPush
+    send5WeeksInactivityPush,
+    googleWalletStatus
   } = useAppContext();
 
   const statsToday = getStats('day');
@@ -400,6 +401,49 @@ const AdminSettings = () => {
               <span>{adminPushFeedback}</span>
             </div>
           )}
+
+          {/* Official Google Wallet API Status Card */}
+          <div
+            className="glass-card"
+            style={{
+              padding: '1rem 1.15rem',
+              border: googleWalletStatus?.configured
+                ? '1px solid rgba(34, 197, 94, 0.45)'
+                : '1px solid rgba(34, 211, 238, 0.35)'
+            }}
+          >
+            <div className="flex-between" style={{ marginBottom: '0.45rem', flexWrap: 'wrap', gap: '6px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Wallet size={18} color={googleWalletStatus?.configured ? '#4ade80' : 'var(--accent-cyan)'} />
+                <span style={{ fontSize: '0.88rem', fontWeight: 800, color: 'white' }}>
+                  Google Wallet API (Officiel • 0€)
+                </span>
+              </div>
+              <span
+                style={{
+                  fontSize: '0.68rem',
+                  fontWeight: 800,
+                  padding: '3px 9px',
+                  borderRadius: '999px',
+                  background: googleWalletStatus?.configured ? 'rgba(34, 197, 94, 0.2)' : 'rgba(251, 191, 36, 0.16)',
+                  color: googleWalletStatus?.configured ? '#4ade80' : 'var(--accent-gold)'
+                }}
+              >
+                {googleWalletStatus?.configured ? '🟢 Connecté (Mise à jour Auto)' : '⚙️ Finalisation requise'}
+              </span>
+            </div>
+
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+              ID Commerçant enregistré : <b style={{ color: 'var(--accent-cyan)', fontFamily: 'monospace' }}>{googleWalletStatus?.merchantId || 'BCR2DN6DWLK2HMDE'}</b>
+              {!googleWalletStatus?.configured && (
+                <div style={{ marginTop: '4px', color: '#e2e8f0' }}>
+                  Pour activer la mise à jour automatique dans l&apos;app Google Wallet, ajoutez sur Netlify :{' '}
+                  <code style={{ color: 'var(--accent-gold)' }}>GOOGLE_WALLET_ISSUER_ID</code> et{' '}
+                  <code style={{ color: 'var(--accent-gold)' }}>GOOGLE_WALLET_SERVICE_ACCOUNT_JSON</code>.
+                </div>
+              )}
+            </div>
+          </div>
 
           {/* Direct Push Sender for Patron */}
           <div className="glass-card" style={{ padding: '1.2rem', border: '1px solid rgba(226, 176, 83, 0.4)' }}>

@@ -30,8 +30,11 @@ const ClientLoyaltyView = ({ onBackToStaff }) => {
     triggerProximityLockScreenPush,
     sendQuietSlotBroadcastPush,
     requestNotificationPermission,
-    notifPermission
+    notifPermission,
+    createGoogleWalletSaveLink
   } = useAppContext();
+
+  const [walletLoading, setWalletLoading] = useState(false);
 
   const urlParams = useMemo(() => new URLSearchParams(window.location.search), []);
   const urlCode = urlParams.get('code');
@@ -247,6 +250,21 @@ const ClientLoyaltyView = ({ onBackToStaff }) => {
 
   const handleAddToWallet = async (walletName) => {
     await requestNotificationPermission();
+
+    if (walletName === 'Google Wallet' && activeClient) {
+      setWalletLoading(true);
+      const res = await createGoogleWalletSaveLink(activeClient, currentSalon?.name);
+      setWalletLoading(false);
+
+      if (res?.ok && res?.saveUrl) {
+        setWalletSavedBanner(
+          '✅ Ouverture de Google Wallet ! Cliquez sur « Enregistrer » pour activer votre carte automatique (5 visites = 1 Cire Offerte).'
+        );
+        window.open(res.saveUrl, '_blank', 'noopener,noreferrer');
+        return;
+      }
+    }
+
     generateAndDownloadWalletPassPng(activeClient, currentSalon?.name);
     setWalletExportModal(walletName);
     setWalletSavedBanner(
@@ -718,6 +736,7 @@ const ClientLoyaltyView = ({ onBackToStaff }) => {
 
             <button
               type="button"
+              disabled={walletLoading}
               onClick={() => handleAddToWallet('Google Wallet')}
               style={{
                 background: '#111827',
@@ -727,7 +746,8 @@ const ClientLoyaltyView = ({ onBackToStaff }) => {
                 padding: '11px 10px',
                 fontWeight: 700,
                 fontSize: '0.78rem',
-                cursor: 'pointer',
+                cursor: walletLoading ? 'wait' : 'pointer',
+                opacity: walletLoading ? 0.7 : 1,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -735,7 +755,7 @@ const ClientLoyaltyView = ({ onBackToStaff }) => {
               }}
             >
               <Wallet size={16} color="var(--accent-cyan)" />
-              Ajouter à Google Wallet
+              {walletLoading ? 'Connexion...' : 'Ajouter à Google Wallet'}
             </button>
           </div>
 

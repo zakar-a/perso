@@ -67,7 +67,71 @@ export const AppProvider = ({ children }) => {
 
   // Live Lock-Screen Wallet Notification Preview Banner
   const [lockScreenPushPreview, setLockScreenPushPreview] = useState(null);
+  const [googleWalletStatus, setGoogleWalletStatus] = useState({
+    configured: false,
+    merchantId: 'BCR2DN6DWLK2HMDE',
+    hasIssuerId: false,
+    hasServiceAccount: false,
+    missing: ['GOOGLE_WALLET_ISSUER_ID', 'GOOGLE_WALLET_SERVICE_ACCOUNT_JSON']
+  });
   const loyaltyChannelRef = React.useRef(null);
+
+  // Check official Google Wallet Netlify Function status on load
+  useEffect(() => {
+    const checkWalletApi = async () => {
+      try {
+        const res = await fetch('/api/google-wallet');
+        if (res.ok) {
+          const data = await res.json();
+          setGoogleWalletStatus(prev => ({ ...prev, ...data }));
+        }
+      } catch {
+        // Local dev without Netlify Functions
+      }
+    };
+    checkWalletApi();
+  }, []);
+
+  const callGoogleWalletApi = async (payload) => {
+    try {
+      const res = await fetch('/api/google-wallet', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          origin: window.location.origin,
+          stampsGoal: loyaltyConfig.stampsGoal || 5,
+          rewardLabel: loyaltyConfig.rewardLabel || '1 Cire Offerte',
+          ...payload
+        })
+      });
+      if (!res.ok) return { ok: false, configured: googleWalletStatus.configured };
+      const data = await res.json();
+      if (typeof data.configured === 'boolean') {
+        setGoogleWalletStatus(prev => ({
+          ...prev,
+          configured: data.configured,
+          merchantId: data.merchantId || prev.merchantId,
+          missing: data.missing || prev.missing
+        }));
+      }
+      return data;
+    } catch {
+      return { ok: false, configured: false };
+    }
+  };
+
+  const createGoogleWalletSaveLink = async (client, salonName = null) => {
+    const targetSalon =
+      salonName ||
+      salons.find(s => Number(s.id) === Number(client?.favoriteSalonId))?.name ||
+      salons[0]?.name ||
+      'Mazagan Barber Shop';
+    return callGoogleWalletApi({
+      action: 'create_save_link',
+      client,
+      salonName: targetSalon
+    });
+  };
 
   useEffect(() => {
     localStorage.setItem('mazagan_loyalty_clients_v2', JSON.stringify(loyaltyClients));
@@ -660,6 +724,14 @@ export const AppProvider = ({ children }) => {
         }
       });
 
+      callGoogleWalletApi({
+        action: 'sync_pass',
+        client: updatedClient,
+        salonName: salons.find(s => Number(s.id) === Number(updatedClient.favoriteSalonId))?.name || 'Mazagan Barber Shop',
+        notifyHeader: '5/5 Visites • 1 Cire Offerte !',
+        notifyBody: body
+      });
+
       setPushCampaigns(prev => [
         {
           id: 'push-' + Date.now(),
@@ -672,9 +744,10 @@ export const AppProvider = ({ children }) => {
         ...prev
       ]);
     } else {
+      const scanBody = `Carte de ${updatedClient.name} mise à jour dans ${updatedClient.walletType || 'Apple / Google Wallet'} : plus que ${goal - updatedStamps} visite(s) avant votre Cire Offerte !`;
       await triggerSystemAndWalletPush({
         title: `✅ Visite Validée (${updatedStamps}/${goal}) • Mazagan Wallet`,
-        body: `Carte de ${updatedClient.name} mise à jour dans ${updatedClient.walletType || 'Apple / Google Wallet'} : plus que ${goal - updatedStamps} visite(s) avant votre Cire Offerte !`,
+        body: scanBody,
         tag: 'mazagan-scan-update',
         walletPassInfo: {
           clientName: updatedClient.name,
@@ -682,6 +755,14 @@ export const AppProvider = ({ children }) => {
           goal,
           badge: `VISITE ${updatedStamps}/${goal} • OBJECTIF : 1 CIRE OFFERTE`
         }
+      });
+
+      callGoogleWalletApi({
+        action: 'sync_pass',
+        client: updatedClient,
+        salonName: salons.find(s => Number(s.id) === Number(updatedClient.favoriteSalonId))?.name || 'Mazagan Barber Shop',
+        notifyHeader: `Visite ${updatedStamps}/${goal} validée`,
+        notifyBody: scanBody
       });
     }
 
@@ -720,6 +801,14 @@ export const AppProvider = ({ children }) => {
       title: `🎁 Cire Offerte Remise • ${updated.name}`,
       body: `Votre Cire Offerte (5 visites) a bien été remise ! Nouveau cycle de 5 visites démarré (0/5) chez Mazagan Barber.`,
       tag: 'mazagan-reward-redeem'
+    });
+
+    callGoogleWalletApi({
+      action: 'sync_pass',
+      client: updated,
+      salonName: salons.find(s => Number(s.id) === Number(updated.favoriteSalonId))?.name || 'Mazagan Barber Shop',
+      notifyHeader: 'Cire Offerte remise !',
+      notifyBody: 'Nouveau cycle de 5 visites démarré (0/5) chez Mazagan Barber.'
     });
 
     return updated;
@@ -807,6 +896,16 @@ export const AppProvider = ({ children }) => {
       }
     });
 
+    if (recipients.length > 0) {
+      callGoogleWalletApi({
+        action: 'broadcast_push',
+        clients: recipients,
+        salonName: salonLabel,
+        title,
+        body
+      });
+    }
+
     const campaign = {
       id: 'push-' + Date.now(),
       type: 'quiet_slot',
@@ -864,6 +963,16 @@ export const AppProvider = ({ children }) => {
         badge: `⏰ RELANCE AUTO +5 SEMAINES (${first.daysSinceVisit || 35} JOURS)`
       }
     });
+
+    if (targets.length > 0) {
+      callGoogleWalletApi({
+        action: 'broadcast_push',
+        clients: targets,
+        salonName: 'Mazagan Barber Shop',
+        title: 'Mazagan Barber • On vous attend !',
+        body: msg
+      });
+    }
 
     const nowIso = new Date().toISOString();
     const targetIds = targets.map(t => t.id);
@@ -1004,7 +1113,9 @@ export const AppProvider = ({ children }) => {
       triggerProximityLockScreenPush,
       sendQuietSlotBroadcastPush,
       getInactiveClients5Weeks,
-      send5WeeksInactivityPush
+      send5WeeksInactivityPush,
+      googleWalletStatus,
+      createGoogleWalletSaveLink
     }}>
       {children}
     </AppContext.Provider>
