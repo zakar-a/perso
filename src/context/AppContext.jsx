@@ -70,9 +70,10 @@ export const AppProvider = ({ children }) => {
   const [googleWalletStatus, setGoogleWalletStatus] = useState({
     configured: false,
     merchantId: 'BCR2DN6DWLK2HMDE',
-    hasIssuerId: false,
+    issuerId: '3388000000023254660',
+    hasIssuerId: true,
     hasServiceAccount: false,
-    missing: ['GOOGLE_WALLET_ISSUER_ID', 'GOOGLE_WALLET_SERVICE_ACCOUNT_JSON']
+    missing: ['GOOGLE_WALLET_SERVICE_ACCOUNT_JSON']
   });
   const loyaltyChannelRef = React.useRef(null);
 

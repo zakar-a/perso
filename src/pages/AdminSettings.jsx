@@ -433,13 +433,16 @@ const AdminSettings = () => {
               </span>
             </div>
 
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-              ID Commerçant enregistré : <b style={{ color: 'var(--accent-cyan)', fontFamily: 'monospace' }}>{googleWalletStatus?.merchantId || 'BCR2DN6DWLK2HMDE'}</b>
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              <div>
+                ID Commerçant : <b style={{ color: 'var(--accent-cyan)', fontFamily: 'monospace' }}>{googleWalletStatus?.merchantId || 'BCR2DN6DWLK2HMDE'}</b>
+                {' • '}
+                ID Émetteur : <b style={{ color: '#4ade80', fontFamily: 'monospace' }}>{googleWalletStatus?.issuerId || '3388000000023254660'}</b>
+              </div>
               {!googleWalletStatus?.configured && (
                 <div style={{ marginTop: '4px', color: '#e2e8f0' }}>
-                  Pour activer la mise à jour automatique dans l&apos;app Google Wallet, ajoutez sur Netlify :{' '}
-                  <code style={{ color: 'var(--accent-gold)' }}>GOOGLE_WALLET_ISSUER_ID</code> et{' '}
-                  <code style={{ color: 'var(--accent-gold)' }}>GOOGLE_WALLET_SERVICE_ACCOUNT_JSON</code>.
+                  Dernière étape : ajoutez la clé secrète{' '}
+                  <code style={{ color: 'var(--accent-gold)' }}>GOOGLE_WALLET_SERVICE_ACCOUNT_JSON</code> dans Netlify pour activer le bouton officiel 1 clic et la mise à jour auto.
                 </div>
               )}
             </div>

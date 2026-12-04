@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 const GOOGLE_WALLET_API_BASE = 'https://walletobjects.googleapis.com/walletobjects/v1';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const DEFAULT_MERCHANT_ID = 'BCR2DN6DWLK2HMDE';
+const DEFAULT_ISSUER_ID = '3388000000023254660';
 
 const base64url = (input) => {
   const buf = Buffer.isBuffer(input) ? input : Buffer.from(String(input), 'utf8');
@@ -26,7 +27,7 @@ const signJwtRS256 = (payload, privateKeyPem) => {
 
 const getCredentials = () => {
   const merchantId = process.env.GOOGLE_PAY_MERCHANT_ID || DEFAULT_MERCHANT_ID;
-  const issuerId = (process.env.GOOGLE_WALLET_ISSUER_ID || '').trim();
+  const issuerId = (process.env.GOOGLE_WALLET_ISSUER_ID || DEFAULT_ISSUER_ID).trim();
 
   let clientEmail = (process.env.GOOGLE_WALLET_CLIENT_EMAIL || '').trim();
   let privateKey = (process.env.GOOGLE_WALLET_PRIVATE_KEY || '').trim();
@@ -289,6 +290,7 @@ export const handler = async (event) => {
     return jsonResponse(200, {
       configured: creds.isConfigured,
       merchantId: creds.merchantId,
+      issuerId: creds.issuerId,
       hasIssuerId: Boolean(creds.issuerId),
       hasServiceAccount: Boolean(creds.clientEmail && creds.privateKey),
       missing: [
@@ -303,12 +305,13 @@ export const handler = async (event) => {
       ok: false,
       configured: false,
       merchantId: creds.merchantId,
+      issuerId: creds.issuerId,
       missing: [
         !creds.issuerId ? 'GOOGLE_WALLET_ISSUER_ID' : null,
         !(creds.clientEmail && creds.privateKey) ? 'GOOGLE_WALLET_SERVICE_ACCOUNT_JSON' : null
       ].filter(Boolean),
       message:
-        'ID commerçant enregistré (BCR2DN6DWLK2HMDE). Ajoutez GOOGLE_WALLET_ISSUER_ID et GOOGLE_WALLET_SERVICE_ACCOUNT_JSON dans Netlify pour activer le lien officiel Google Wallet.'
+        'ID Émetteur enregistré (3388000000023254660). Ajoutez GOOGLE_WALLET_SERVICE_ACCOUNT_JSON dans Netlify pour activer le lien officiel Google Wallet.'
     });
   }
 
