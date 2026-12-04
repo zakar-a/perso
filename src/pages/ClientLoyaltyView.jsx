@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useAppContext } from '../context/AppContext';
 import QrCodeSvg, { generateRealQrMatrix } from '../components/QrCodeSvg';
+import ClientInstallPrompt from '../components/ClientInstallPrompt';
 import {
   Scissors,
   Sparkles,
@@ -19,7 +20,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
-const ClientLoyaltyView = ({ onBackToStaff }) => {
+const ClientLoyaltyView = ({ onBackToStaff, isClientOnly = false }) => {
   const {
     salons,
     loyaltyClients,
@@ -35,6 +36,7 @@ const ClientLoyaltyView = ({ onBackToStaff }) => {
   } = useAppContext();
 
   const [walletLoading, setWalletLoading] = useState(false);
+  const [installPromptTrigger, setInstallPromptTrigger] = useState(0);
 
   const urlParams = useMemo(() => new URLSearchParams(window.location.search), []);
   const urlCode = urlParams.get('code');
@@ -46,7 +48,9 @@ const ClientLoyaltyView = ({ onBackToStaff }) => {
       const found = loyaltyClients.find(c => c.code.toUpperCase() === urlCode.toUpperCase());
       if (found) return found.id;
     }
-    return localStorage.getItem('mazagan_active_client_id') || loyaltyClients[0]?.id || null;
+    const savedId = localStorage.getItem('mazagan_active_client_id');
+    if (savedId) return savedId;
+    return isClientOnly ? null : loyaltyClients[0]?.id || null;
   });
 
   const activeClient = useMemo(() => {
@@ -56,7 +60,10 @@ const ClientLoyaltyView = ({ onBackToStaff }) => {
   const [showRegisterForm, setShowRegisterForm] = useState(!activeClient);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [selectedWallet, setSelectedWallet] = useState('Apple Wallet');
+  const [selectedWallet, setSelectedWallet] = useState(() => {
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+    return /iPad|iPhone|iPod/.test(ua) ? 'Apple Wallet' : 'Google Wallet';
+  });
   const [favoriteSalonId, setFavoriteSalonId] = useState(() => Number(urlSalonId) || salons[0]?.id || 1);
   const [walletSavedBanner, setWalletSavedBanner] = useState(null);
   const [showQrScannerModal, setShowQrScannerModal] = useState(false);
@@ -137,8 +144,9 @@ const ClientLoyaltyView = ({ onBackToStaff }) => {
     if (client) {
       setActiveClientId(client.id);
       setShowRegisterForm(false);
-      setWalletSavedBanner(`Carte ajoutée à votre ${selectedWallet} !`);
-      setTimeout(() => setWalletSavedBanner(null), 3500);
+      setWalletSavedBanner(`✅ Carte créée ! Installez maintenant l'appli Mazagan Barber sur votre téléphone.`);
+      setInstallPromptTrigger(prev => prev + 1);
+      setTimeout(() => setWalletSavedBanner(null), 4500);
     }
   };
 
@@ -286,21 +294,24 @@ const ClientLoyaltyView = ({ onBackToStaff }) => {
         margin: '0 auto'
       }}
     >
+      {/* Automatic Mobile App Install Prompt (iPhone Safari & Android Chrome) */}
+      <ClientInstallPrompt autoOpen={isClientOnly} triggerSignal={installPromptTrigger} />
+
       {/* Top Bar */}
       <div className="flex-between" style={{ marginBottom: '1rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <img src="/barber-logo.png" alt="Mazagan" style={{ height: '34px' }} />
           <div>
             <div style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--accent-gold)', letterSpacing: '1px' }}>
-              MAZAGAN WALLET
+              MAZAGAN BARBER
             </div>
             <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)' }}>
-              Carte de Fidélité Sans Application • Apple & Google Wallet
+              Ma Carte de Fidélité • 5 Visites = 1 Cire Offerte
             </div>
           </div>
         </div>
 
-        {onBackToStaff && (
+        {!isClientOnly && onBackToStaff && (
           <button
             type="button"
             onClick={onBackToStaff}
@@ -346,39 +357,41 @@ const ClientLoyaltyView = ({ onBackToStaff }) => {
         </motion.div>
       )}
 
-      {/* Client Switcher / New Card Toggle */}
-      <div className="flex-between" style={{ marginBottom: '0.85rem', gap: '8px', flexWrap: 'wrap' }}>
-        <select
-          value={showRegisterForm ? 'new' : activeClient?.id || ''}
-          onChange={(e) => {
-            if (e.target.value === 'new') {
-              setShowRegisterForm(true);
-            } else {
-              setShowRegisterForm(false);
-              setActiveClientId(e.target.value);
-              localStorage.setItem('mazagan_active_client_id', e.target.value);
-            }
-          }}
-          className="glass"
-          style={{
-            flex: 1,
-            padding: '9px 12px',
-            borderRadius: '12px',
-            color: 'white',
-            background: '#11131f',
-            border: '1px solid rgba(226, 176, 83, 0.35)',
-            fontSize: '0.82rem',
-            fontWeight: 700
-          }}
-        >
-          {loyaltyClients.map(c => (
-            <option key={c.id} value={c.id}>
-              💳 Carte de {c.name} ({c.stamps}/{stampsGoal} scans • {c.code})
-            </option>
-          ))}
-          <option value="new">➕ Créer une nouvelle carte client (1er scan QR)</option>
-        </select>
-      </div>
+      {/* Client Switcher / New Card Toggle — Hidden for real clients (shown only in staff preview) */}
+      {!isClientOnly && (
+        <div className="flex-between" style={{ marginBottom: '0.85rem', gap: '8px', flexWrap: 'wrap' }}>
+          <select
+            value={showRegisterForm ? 'new' : activeClient?.id || ''}
+            onChange={(e) => {
+              if (e.target.value === 'new') {
+                setShowRegisterForm(true);
+              } else {
+                setShowRegisterForm(false);
+                setActiveClientId(e.target.value);
+                localStorage.setItem('mazagan_active_client_id', e.target.value);
+              }
+            }}
+            className="glass"
+            style={{
+              flex: 1,
+              padding: '9px 12px',
+              borderRadius: '12px',
+              color: 'white',
+              background: '#11131f',
+              border: '1px solid rgba(226, 176, 83, 0.35)',
+              fontSize: '0.82rem',
+              fontWeight: 700
+            }}
+          >
+            {loyaltyClients.map(c => (
+              <option key={c.id} value={c.id}>
+                💳 Carte de {c.name} ({c.stamps}/{stampsGoal} scans • {c.code})
+              </option>
+            ))}
+            <option value="new">➕ Créer une nouvelle carte client (1er scan QR)</option>
+          </select>
+        </div>
+      )}
 
       {showRegisterForm || !activeClient ? (
         <motion.div
@@ -759,66 +772,106 @@ const ClientLoyaltyView = ({ onBackToStaff }) => {
             </button>
           </div>
 
-          {/* Interactive Demo of Lock-Screen Notifications on Client's Phone */}
+          {/* Client Push Notifications Box (Clean Activation for Real Clients, Simulators for Staff Preview) */}
           <div className="glass-card" style={{ padding: '1rem', border: '1px solid rgba(34, 211, 238, 0.25)' }}>
             <div style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--accent-cyan)', textTransform: 'uppercase', marginBottom: '0.4rem' }}>
-              🔔 Notifications Intelligentes (Écran Verrouillé)
+              🔔 Alertes Places Disponibles & Fidélité
             </div>
             <p style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginBottom: '0.8rem' }}>
-              État des notifications sur ce téléphone :{' '}
+              État sur ce téléphone :{' '}
               <b style={{ color: notifPermission === 'granted' ? '#4ade80' : 'var(--accent-gold)' }}>
-                {notifPermission === 'granted' ? 'Activées (Gratuites & Illimitées)' : 'Cliquez ci-dessous pour tester'}
+                {notifPermission === 'granted'
+                  ? 'Activées (vous serez prévenu dès qu’un fauteuil est libre !)'
+                  : 'Désactivées — activez pour recevoir les créneaux disponibles'}
               </b>
             </p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <button
-                type="button"
-                onClick={() => triggerProximityLockScreenPush(activeClient, currentSalon)}
-                className="glass"
-                style={{
-                  padding: '10px 12px',
-                  borderRadius: '12px',
-                  border: '1px solid rgba(226, 176, 83, 0.35)',
-                  color: 'white',
-                  fontSize: '0.78rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  textAlign: 'left'
-                }}
-              >
-                <Navigation size={16} color="var(--accent-gold)" style={{ flexShrink: 0 }} />
-                <span>1. Simuler « Je passe devant la boutique » (Message écran verrouillé)</span>
-              </button>
 
-              <button
-                type="button"
-                onClick={() =>
-                  sendQuietSlotBroadcastPush({
-                    customMessage: `💈 Des places sont disponibles maintenant chez ${currentSalon.name} ! Passez sans attente (Votre carte : ${activeClient.stamps}/5 scans).`
-                  })
-                }
-                className="glass"
-                style={{
-                  padding: '10px 12px',
-                  borderRadius: '12px',
-                  border: '1px solid rgba(34, 211, 238, 0.35)',
-                  color: 'white',
-                  fontSize: '0.78rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  textAlign: 'left'
-                }}
-              >
-                <BellRing size={16} color="var(--accent-cyan)" style={{ flexShrink: 0 }} />
-                <span>2. Simuler « Push Places Disponibles / Après-midi calme »</span>
-              </button>
-            </div>
+            {isClientOnly ? (
+              notifPermission !== 'granted' ? (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const perm = await requestNotificationPermission();
+                    if (perm === 'granted') {
+                      setWalletSavedBanner('🔔 Notifications activées ! Vous serez prévenu dès qu’une place est disponible au salon.');
+                      setTimeout(() => setWalletSavedBanner(null), 4000);
+                    }
+                  }}
+                  className="btn-primary"
+                  style={{ width: '100%', padding: '11px', fontSize: '0.82rem' }}
+                >
+                  <BellRing size={16} /> Activer les notifications places disponibles
+                </button>
+              ) : (
+                <div
+                  style={{
+                    background: 'rgba(34, 197, 94, 0.12)',
+                    border: '1px solid rgba(34, 197, 94, 0.35)',
+                    color: '#86efac',
+                    padding: '9px 12px',
+                    borderRadius: '11px',
+                    fontSize: '0.77rem',
+                    fontWeight: 700,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '7px'
+                  }}
+                >
+                  <CheckCircle2 size={16} />
+                  <span>Notifications actives : alertes places dispo & suivi de votre Cire offerte activés.</span>
+                </div>
+              )
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <button
+                  type="button"
+                  onClick={() => triggerProximityLockScreenPush(activeClient, currentSalon)}
+                  className="glass"
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: '12px',
+                    border: '1px solid rgba(226, 176, 83, 0.35)',
+                    color: 'white',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    textAlign: 'left'
+                  }}
+                >
+                  <Navigation size={16} color="var(--accent-gold)" style={{ flexShrink: 0 }} />
+                  <span>1. Simuler « Je passe devant la boutique » (Message écran verrouillé)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    sendQuietSlotBroadcastPush({
+                      customMessage: `💈 Des places sont disponibles maintenant chez ${currentSalon.name} ! Passez sans attente (Votre carte : ${activeClient.stamps}/5 scans).`
+                    })
+                  }
+                  className="glass"
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: '12px',
+                    border: '1px solid rgba(34, 211, 238, 0.35)',
+                    color: 'white',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    textAlign: 'left'
+                  }}
+                >
+                  <BellRing size={16} color="var(--accent-cyan)" style={{ flexShrink: 0 }} />
+                  <span>2. Simuler « Push Places Disponibles / Après-midi calme »</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Camera QR Scanner Modal for Client when scanning the Salon Counter QR Code */}

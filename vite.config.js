@@ -8,28 +8,27 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['barber-logo.png', 'favicon.ico', 'robots.txt', 'apple-touch-icon.png'],
+      includeAssets: ['barber-logo.png', 'favicon.ico', 'robots.txt', 'apple-touch-icon.png', 'manifest-client.webmanifest'],
       manifest: {
-        name: 'BarBer Manager',
-        short_name: 'BarBer',
-        description: 'Système de gestion premium pour votre salon de coiffure',
+        id: '/',
+        start_url: '/',
+        scope: '/',
+        name: 'Mazagan Barber Shop',
+        short_name: 'Mazagan Barber',
+        description: 'Mazagan Barber Shop — Gestion & Carte de Fidélité',
         theme_color: '#08090d',
         background_color: '#08090d',
         display: 'standalone',
         orientation: 'portrait',
         icons: [
           {
-            src: 'barber-logo.png',
+            src: '/barber-logo.png',
             sizes: '192x192',
-            type: 'image/png'
+            type: 'image/png',
+            purpose: 'any'
           },
           {
-            src: 'barber-logo.png',
-            sizes: '512x512',
-            type: 'image/png'
-          },
-          {
-            src: 'barber-logo.png',
+            src: '/barber-logo.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any maskable'

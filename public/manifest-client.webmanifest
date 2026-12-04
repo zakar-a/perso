@@ -1,0 +1,26 @@
+{
+  "id": "/?fidelity=1",
+  "start_url": "/?fidelity=1",
+  "scope": "/",
+  "name": "Mazagan Barber Shop • Carte Fidélité",
+  "short_name": "Mazagan Barber",
+  "description": "Votre carte de fidélité Mazagan Barber Shop — 5 visites = 1 Cire Offerte",
+  "theme_color": "#08090d",
+  "background_color": "#08090d",
+  "display": "standalone",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/barber-logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/barber-logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

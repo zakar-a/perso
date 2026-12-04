@@ -23,13 +23,26 @@ const AppContent = () => {
 
   const [activeTab, setActiveTab] = useState('dashboard');
   const [showQuickQrModal, setShowQuickQrModal] = useState(false);
-  const [clientWalletMode, setClientWalletMode] = useState(() => {
+
+  // If opened from a client QR code scan (?fidelity=1 or ?code=) or previously installed as client app,
+  // lock strictly to Client Loyalty Card mode (unless ?pro=1 is explicitly passed).
+  const [isClientOnlyLocked] = useState(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
-      return params.get('fidelity') === '1' || Boolean(params.get('code'));
+      if (params.get('pro') === '1') {
+        localStorage.removeItem('mazagan_client_only_mode');
+        return false;
+      }
+      if (params.get('fidelity') === '1' || Boolean(params.get('code'))) {
+        localStorage.setItem('mazagan_client_only_mode', 'true');
+        return true;
+      }
+      return localStorage.getItem('mazagan_client_only_mode') === 'true';
     }
     return false;
   });
+
+  const [clientWalletMode, setClientWalletMode] = useState(() => isClientOnlyLocked);
 
   // Handle automatic role-based tab selection on login
   useEffect(() => {
@@ -127,11 +140,14 @@ const AppContent = () => {
     );
   };
 
-  if (clientWalletMode) {
+  if (clientWalletMode || isClientOnlyLocked) {
     return (
       <>
         {renderLockScreenWalletToast()}
-        <ClientLoyaltyView onBackToStaff={() => setClientWalletMode(false)} />
+        <ClientLoyaltyView
+          isClientOnly={isClientOnlyLocked}
+          onBackToStaff={isClientOnlyLocked ? null : () => setClientWalletMode(false)}
+        />
       </>
     );
   }

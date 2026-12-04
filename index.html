@@ -1,10 +1,59 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>BarberShop Manager</title>
+    <link rel="icon" type="image/png" href="/barber-logo.png" />
+    <link rel="apple-touch-icon" href="/barber-logo.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#08090d" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Mazagan Barber" />
+    <title>Mazagan Barber Shop</title>
+    <script>
+      // Capture Android/Chrome PWA install prompt before React mounts
+      window.__MAZAGAN_INSTALL_PROMPT__ = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__MAZAGAN_INSTALL_PROMPT__ = e;
+        window.dispatchEvent(new Event('mazagan-install-ready'));
+      });
+
+      // If opened via Client QR Code (?fidelity=1 or ?code=), switch manifest to Client-Only Loyalty Card App
+      (function () {
+        try {
+          var params = new URLSearchParams(window.location.search);
+          var isQrClient =
+            params.get('fidelity') === '1' ||
+            Boolean(params.get('code')) ||
+            localStorage.getItem('mazagan_client_only_mode') === 'true';
+
+          if (params.get('pro') === '1') {
+            localStorage.removeItem('mazagan_client_only_mode');
+            isQrClient = false;
+          }
+
+          if (isQrClient) {
+            localStorage.setItem('mazagan_client_only_mode', 'true');
+            document.title = 'Mazagan Barber • Ma Carte Fidélité';
+            var switchManifest = function () {
+              var link = document.querySelector('link[rel="manifest"]');
+              if (link) {
+                link.setAttribute('href', '/manifest-client.webmanifest');
+              } else {
+                var newLink = document.createElement('link');
+                newLink.rel = 'manifest';
+                newLink.href = '/manifest-client.webmanifest';
+                document.head.appendChild(newLink);
+              }
+            };
+            switchManifest();
+            document.addEventListener('DOMContentLoaded', switchManifest);
+          }
+        } catch (err) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
