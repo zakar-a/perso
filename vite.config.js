@@ -9,6 +9,12 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['barber-logo.png', 'favicon.ico', 'robots.txt', 'apple-touch-icon.png', 'manifest-client.webmanifest'],
+      workbox: {
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
+        navigateFallbackDenylist: [/^\/api\//, /^\/\.netlify\//, /\.webmanifest$/]
+      },
       manifest: {
         id: '/pro',
         start_url: '/pro',
