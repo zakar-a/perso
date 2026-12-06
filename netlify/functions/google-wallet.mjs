@@ -155,7 +155,7 @@ const buildObjectPayload = ({
     },
     barcode: {
       type: 'QR_CODE',
-      value: `${origin}/?fidelity=1&code=${encodeURIComponent(client.code || client.id)}`,
+      value: `${origin}/carte?code=${encodeURIComponent(client.code || client.id)}`,
       alternateText: client.code || client.id
     },
     textModulesData: [

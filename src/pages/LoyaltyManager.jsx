@@ -115,7 +115,9 @@ const LoyaltyManager = ({ onOpenClientCardView }) => {
     }
   };
 
-  const salonLoyaltyUrl = `${window.location.origin}/?fidelity=1&scan=1`;
+  const salonLoyaltyUrl = `${window.location.origin}/carte?scan=1`;
+  const clientAppUrl = `${window.location.origin}/carte`;
+  const proAppUrl = `${window.location.origin}/pro`;
 
   return (
     <div className="loyalty-manager animate-in">
@@ -899,17 +901,74 @@ const LoyaltyManager = ({ onOpenClientCardView }) => {
             <QrCodeSvg value={salonLoyaltyUrl} size={190} label="MAZAGAN • CARTE FIDÉLITÉ" />
           </div>
 
-          <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap' }}>
-            {onOpenClientCardView && (
+          {/* Explicit 2-App URL Box for easy testing on same phone */}
+          <div
+            style={{
+              background: 'rgba(255,255,255,0.04)',
+              border: '1px solid rgba(255,255,255,0.1)',
+              borderRadius: '14px',
+              padding: '0.85rem',
+              marginBottom: '1rem',
+              textAlign: 'left',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px',
+              fontSize: '0.75rem'
+            }}
+          >
+            <div style={{ fontSize: '0.7rem', color: 'var(--accent-cyan)', fontWeight: 800, textTransform: 'uppercase' }}>
+              2 Applications Séparées (2 Icônes Indépendantes)
+            </div>
+            <div className="flex-between" style={{ gap: '6px' }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ color: 'var(--text-secondary)', fontSize: '0.68rem' }}>💼 App Pro (Patron & Coiffeurs) :</div>
+                <div style={{ fontFamily: 'monospace', color: '#ffffff', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {proAppUrl}
+                </div>
+              </div>
               <button
                 type="button"
-                onClick={onOpenClientCardView}
-                className="btn-primary"
-                style={{ padding: '10px 16px', fontSize: '0.82rem' }}
+                onClick={async () => {
+                  await navigator.clipboard.writeText(proAppUrl);
+                  showToast('URL App Pro (/pro) copiée !', 'success');
+                }}
+                className="glass"
+                style={{ padding: '5px 9px', borderRadius: '8px', color: 'var(--accent-cyan)', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', border: '1px solid rgba(34,211,238,0.35)' }}
               >
-                <Smartphone size={16} /> Ouvrir l&apos;écran Client maintenant
+                Copier
               </button>
-            )}
+            </div>
+
+            <div className="flex-between" style={{ gap: '6px' }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ color: 'var(--text-secondary)', fontSize: '0.68rem' }}>💳 App Client (Carte Fidélité uniquement) :</div>
+                <div style={{ fontFamily: 'monospace', color: 'var(--accent-gold)', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {clientAppUrl}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(clientAppUrl);
+                  showToast('URL App Client (/carte) copiée !', 'success');
+                }}
+                className="glass"
+                style={{ padding: '5px 9px', borderRadius: '8px', color: 'var(--accent-gold)', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', border: '1px solid rgba(226,176,83,0.4)' }}
+              >
+                Copier
+              </button>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => window.open(clientAppUrl, '_blank', 'noopener,noreferrer')}
+              className="btn-primary"
+              style={{ padding: '10px 16px', fontSize: '0.82rem' }}
+            >
+              <Smartphone size={16} /> Ouvrir App Client (/carte)
+            </button>
             <button
               type="button"
               onClick={async () => {

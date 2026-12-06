@@ -24,25 +24,27 @@ const AppContent = () => {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [showQuickQrModal, setShowQuickQrModal] = useState(false);
 
-  // If opened from a client QR code scan (?fidelity=1 or ?code=) or previously installed as client app,
-  // lock strictly to Client Loyalty Card mode (unless ?pro=1 is explicitly passed).
-  const [isClientOnlyLocked] = useState(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('pro') === '1') {
-        localStorage.removeItem('mazagan_client_only_mode');
-        return false;
-      }
-      if (params.get('fidelity') === '1' || Boolean(params.get('code'))) {
-        localStorage.setItem('mazagan_client_only_mode', 'true');
-        return true;
-      }
-      return localStorage.getItem('mazagan_client_only_mode') === 'true';
+  // Strict URL-based app separation:
+  //   - /carte (or legacy ?fidelity=1 / ?code=) -> Dedicated Client Loyalty Card App (no Pro Dashboard)
+  //   - / or /pro -> Dedicated Staff & Patron Pro App (always gives access to Dashboard)
+  const isClientRoute = (() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      localStorage.removeItem('mazagan_client_only_mode');
+    } catch {
+      // ignore
     }
-    return false;
-  });
+    const pathname = (window.location.pathname || '/').toLowerCase();
+    const params = new URLSearchParams(window.location.search);
+    return (
+      pathname === '/carte' ||
+      pathname.startsWith('/carte/') ||
+      params.get('fidelity') === '1' ||
+      Boolean(params.get('code'))
+    );
+  })();
 
-  const [clientWalletMode, setClientWalletMode] = useState(() => isClientOnlyLocked);
+  const [clientPreviewMode, setClientPreviewMode] = useState(false);
 
   // Handle automatic role-based tab selection on login
   useEffect(() => {
@@ -140,13 +142,13 @@ const AppContent = () => {
     );
   };
 
-  if (clientWalletMode || isClientOnlyLocked) {
+  if (isClientRoute || clientPreviewMode) {
     return (
       <>
         {renderLockScreenWalletToast()}
         <ClientLoyaltyView
-          isClientOnly={isClientOnlyLocked}
-          onBackToStaff={isClientOnlyLocked ? null : () => setClientWalletMode(false)}
+          isClientOnly={isClientRoute}
+          onBackToStaff={isClientRoute ? null : () => setClientPreviewMode(false)}
         />
       </>
     );
@@ -179,7 +181,7 @@ const AppContent = () => {
     return (
       <>
         {renderLockScreenWalletToast()}
-        <LoginPage onOpenClientWallet={() => setClientWalletMode(true)} />
+        <LoginPage onOpenClientWallet={() => setClientPreviewMode(true)} />
       </>
     );
   }
@@ -233,7 +235,7 @@ const AppContent = () => {
 
           <button
             type="button"
-            onClick={() => setClientWalletMode(true)}
+            onClick={() => setClientPreviewMode(true)}
             style={{
               background: 'rgba(226, 176, 83, 0.14)',
               border: '1px solid rgba(226, 176, 83, 0.35)',
@@ -279,7 +281,7 @@ const AppContent = () => {
       <main className="animate-in">
         {activeTab === 'dashboard' && currentUser.role === 'patron' && <PatronDashboard />}
         {activeTab === 'prestation' && <CoiffeurDashboard onOpenLoyaltyTab={() => setActiveTab('fidelite')} />}
-        {activeTab === 'fidelite' && <LoyaltyManager onOpenClientCardView={() => setClientWalletMode(true)} />}
+        {activeTab === 'fidelite' && <LoyaltyManager onOpenClientCardView={() => setClientPreviewMode(true)} />}
         {activeTab === 'admin' && currentUser.role === 'patron' && <AdminSettings />}
       </main>
 
@@ -337,10 +339,13 @@ const AppContent = () => {
 
             <div style={{ marginBottom: '1.1rem' }}>
               <QrCodeSvg
-                value={`${window.location.origin}/?fidelity=1&scan=1`}
+                value={`${window.location.origin}/carte?scan=1`}
                 size={210}
                 label="SCANNEZ APRÈS VOTRE COUPE"
               />
+              <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: '6px', fontFamily: 'monospace' }}>
+                {window.location.origin}/carte
+              </div>
             </div>
 
             <div style={{ display: 'flex', gap: '8px' }}>
@@ -348,12 +353,12 @@ const AppContent = () => {
                 type="button"
                 onClick={() => {
                   setShowQuickQrModal(false);
-                  setClientWalletMode(true);
+                  window.open(`${window.location.origin}/carte`, '_blank', 'noopener,noreferrer');
                 }}
                 className="btn-primary"
                 style={{ flex: 1, padding: '11px', fontSize: '0.8rem' }}
               >
-                <Wallet size={16} /> Simuler le scan client
+                <Wallet size={16} /> Ouvrir /carte
               </button>
               <button
                 type="button"

@@ -9,8 +9,8 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Mazagan Barber" />
-    <title>Mazagan Barber Shop</title>
+    <meta name="apple-mobile-web-app-title" content="Mazagan Pro" />
+    <title>Mazagan Pro • Gestion Salon</title>
     <script>
       // Capture Android/Chrome PWA install prompt before React mounts
       window.__MAZAGAN_INSTALL_PROMPT__ = null;
@@ -20,23 +20,27 @@
         window.dispatchEvent(new Event('mazagan-install-ready'));
       });
 
-      // If opened via Client QR Code (?fidelity=1 or ?code=), switch manifest to Client-Only Loyalty Card App
+      // Strict URL-based separation between the 2 apps:
+      //   - /carte (Client Loyalty Card App -> manifest-client.webmanifest, id: "/carte")
+      //   - / or /pro (Staff & Patron Pro App -> manifest.webmanifest, id: "/pro")
       (function () {
         try {
+          // Clear legacy lock so the Patron's phone is never locked out of their Pro dashboard
+          localStorage.removeItem('mazagan_client_only_mode');
+
+          var pathname = (window.location.pathname || '/').toLowerCase();
           var params = new URLSearchParams(window.location.search);
-          var isQrClient =
+          var isClientUrl =
+            pathname === '/carte' ||
+            pathname.indexOf('/carte/') === 0 ||
             params.get('fidelity') === '1' ||
-            Boolean(params.get('code')) ||
-            localStorage.getItem('mazagan_client_only_mode') === 'true';
+            Boolean(params.get('code'));
 
-          if (params.get('pro') === '1') {
-            localStorage.removeItem('mazagan_client_only_mode');
-            isQrClient = false;
-          }
+          if (isClientUrl) {
+            document.title = 'Mazagan Fidélité • Ma Carte';
+            var appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+            if (appleTitle) appleTitle.setAttribute('content', 'Mazagan Fidélité');
 
-          if (isQrClient) {
-            localStorage.setItem('mazagan_client_only_mode', 'true');
-            document.title = 'Mazagan Barber • Ma Carte Fidélité';
             var switchManifest = function () {
               var link = document.querySelector('link[rel="manifest"]');
               if (link) {

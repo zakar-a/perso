@@ -215,7 +215,7 @@ const ClientLoyaltyView = ({ onBackToStaff, isClientOnly = false }) => {
     ctx.textAlign = 'left';
 
     // Draw Real ISO-18004 QR Code on white square
-    const qrPayload = `${window.location.origin}/?fidelity=1&code=${client.code}`;
+    const qrPayload = `${window.location.origin}/carte?code=${client.code}`;
     const matrix = generateRealQrMatrix(qrPayload);
     const qrBoxSize = 380;
     const qrStartX = (720 - qrBoxSize) / 2;
