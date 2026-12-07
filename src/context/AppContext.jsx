@@ -15,6 +15,40 @@ export const useAppContext = () => useContext(AppContext);
 
 const getInitialLoyaltyClients = () => [];
 
+const mapLoyaltyClientFromDb = (row) => ({
+  id: row.id,
+  code: row.code,
+  name: row.name,
+  phone: row.phone || 'Non renseigné',
+  favoriteSalonId: Number(row.favorite_salon_id) || 1,
+  stamps: Number(row.stamps) || 0,
+  totalScans: Number(row.total_scans) || 0,
+  rewardsAvailable: Number(row.rewards_available) || 0,
+  rewardsRedeemed: Number(row.rewards_redeemed) || 0,
+  walletAdded: Boolean(row.wallet_added),
+  walletType: row.wallet_type || 'Apple Wallet',
+  proximityEnabled: row.proximity_enabled !== false,
+  lastVisitAt: row.last_visit_at || new Date().toISOString(),
+  lastAutoRemindAt: row.last_auto_remind_at || null
+});
+
+const mapLoyaltyClientToDb = (c) => ({
+  id: c.id,
+  code: c.code,
+  name: c.name,
+  phone: c.phone || 'Non renseigné',
+  favorite_salon_id: Number(c.favoriteSalonId) || 1,
+  stamps: Number(c.stamps) || 0,
+  total_scans: Number(c.totalScans) || 0,
+  rewards_available: Number(c.rewardsAvailable) || 0,
+  rewards_redeemed: Number(c.rewardsRedeemed) || 0,
+  wallet_added: Boolean(c.walletAdded),
+  wallet_type: c.walletType || 'Apple Wallet',
+  proximity_enabled: c.proximityEnabled !== false,
+  last_visit_at: c.lastVisitAt || new Date().toISOString(),
+  last_auto_remind_at: c.lastAutoRemindAt || null
+});
+
 const INITIAL_LOYALTY_CONFIG = {
   stampsGoal: 5,
   rewardLabel: '1 Cire Offerte',
@@ -146,13 +180,43 @@ export const AppProvider = ({ children }) => {
     localStorage.setItem('mazagan_push_campaigns_v2', JSON.stringify(pushCampaigns));
   }, [pushCampaigns]);
 
-  // Realtime Multi-Phone Sync via Supabase Broadcast (updates client cards & pushes live across phones!)
+  // Helper to sync a loyalty client to Supabase DB (graceful silent fallback if table not created yet)
+  const persistLoyaltyClientToDb = async (client) => {
+    if (!supabase || !client) return;
+    try {
+      await supabase.from('loyalty_clients').upsert([mapLoyaltyClientToDb(client)], { onConflict: 'id' });
+    } catch {
+      // Table may not exist yet; localStorage + Realtime broadcast still work
+    }
+  };
+
+  const fetchLoyaltyClientsFromDb = async () => {
+    if (!supabase) return;
+    try {
+      const { data, error: lErr } = await supabase
+        .from('loyalty_clients')
+        .select('*')
+        .order('last_visit_at', { ascending: false });
+      if (!lErr && Array.isArray(data) && data.length > 0) {
+        setLoyaltyClients(data.map(mapLoyaltyClientFromDb));
+      }
+    } catch {
+      // Optional table fallback
+    }
+  };
+
+  // Realtime Multi-Phone Sync via Supabase Broadcast + DB Postgres Changes (iPhone & Android live sync)
   useEffect(() => {
     if (!supabase) return;
+
+    fetchLoyaltyClientsFromDb();
 
     const channel = supabase
       .channel('mazagan-loyalty-live', {
         config: { broadcast: { self: false } }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'loyalty_clients' }, () => {
+        fetchLoyaltyClientsFromDb();
       })
       .on('broadcast', { event: 'client_upsert' }, ({ payload }) => {
         if (!payload?.client) return;
@@ -168,7 +232,6 @@ export const AppProvider = ({ children }) => {
         if (payload.campaign) {
           setPushCampaigns(prev => [payload.campaign, ...prev]);
         }
-        // Trigger the push notification directly on the client's phone!
         setLockScreenPushPreview({
           id: 'lpush-' + Date.now(),
           title: payload.title,
@@ -178,13 +241,25 @@ export const AppProvider = ({ children }) => {
         });
         if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
           try {
-            new Notification(payload.title, {
-              body: payload.body,
-              icon: '/barber-logo.png',
-              badge: '/barber-logo.png'
-            });
+            if ('serviceWorker' in navigator) {
+              navigator.serviceWorker.getRegistration().then(reg => {
+                if (reg && reg.showNotification) {
+                  reg.showNotification(payload.title, {
+                    body: payload.body,
+                    icon: '/barber-logo.png',
+                    badge: '/barber-logo.png'
+                  });
+                }
+              }).catch(() => {});
+            } else {
+              new Notification(payload.title, {
+                body: payload.body,
+                icon: '/barber-logo.png',
+                badge: '/barber-logo.png'
+              });
+            }
           } catch {
-            // fallback
+            // Safari fallback
           }
         }
       })
@@ -192,8 +267,16 @@ export const AppProvider = ({ children }) => {
 
     loyaltyChannelRef.current = channel;
 
+    const handleVis = () => {
+      if (document.visibilityState === 'visible') {
+        fetchLoyaltyClientsFromDb();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVis);
+
     return () => {
       supabase.removeChannel(channel);
+      document.removeEventListener('visibilitychange', handleVis);
     };
   }, []);
 
@@ -587,7 +670,7 @@ export const AppProvider = ({ children }) => {
       }
     }
 
-    // 1. Show realistic Apple/Google Wallet lock-screen notification banner inside the app
+    // 1. Show realistic Apple/Google Wallet lock-screen notification banner inside the app (works 100% on iPhone & Android)
     setLockScreenPushPreview({
       id: 'lpush-' + Date.now(),
       title,
@@ -596,35 +679,27 @@ export const AppProvider = ({ children }) => {
       walletPassInfo
     });
 
-    // 2. Also fire real OS / mobile browser notification
-    if (typeof window !== 'undefined' && 'Notification' in window) {
-      let perm = Notification.permission;
-      if (perm === 'default') {
-        perm = await requestNotificationPermission();
-      }
-      if (perm === 'granted') {
+    // 2. Fire OS notification ONLY if already granted (never block/hang iOS Safari by calling requestPermission here)
+    try {
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
         const notifOptions = {
           body,
           icon: '/barber-logo.png',
           badge: '/barber-logo.png',
-          tag: tag + '-' + Date.now(),
-          vibrate: [200, 100, 200],
-          requireInteraction: false
+          tag: tag + '-' + Date.now()
         };
-        try {
-          if ('serviceWorker' in navigator) {
-            const reg = await navigator.serviceWorker.getRegistration();
-            if (reg && reg.showNotification) {
-              await reg.showNotification(title, notifOptions);
-              return true;
-            }
+        if ('serviceWorker' in navigator) {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (reg && reg.showNotification) {
+            await reg.showNotification(title, notifOptions);
+            return true;
           }
-          new Notification(title, notifOptions);
-          return true;
-        } catch (err) {
-          console.error('Push notification error:', err);
         }
+        new Notification(title, notifOptions);
+        return true;
       }
+    } catch (err) {
+      console.warn('OS notification skipped (iOS/browser restriction):', err);
     }
     return false;
   };
@@ -665,6 +740,7 @@ export const AppProvider = ({ children }) => {
 
     setLoyaltyClients(prev => [newClient, ...prev]);
     localStorage.setItem('mazagan_active_client_id', newClient.id);
+    persistLoyaltyClientToDb(newClient);
     if (loyaltyChannelRef.current) {
       loyaltyChannelRef.current.send({
         type: 'broadcast',
@@ -700,6 +776,7 @@ export const AppProvider = ({ children }) => {
     };
 
     setLoyaltyClients(prev => prev.map(c => (c.id === target.id ? updatedClient : c)));
+    persistLoyaltyClientToDb(updatedClient);
     if (loyaltyChannelRef.current) {
       loyaltyChannelRef.current.send({
         type: 'broadcast',
@@ -790,6 +867,7 @@ export const AppProvider = ({ children }) => {
     };
 
     setLoyaltyClients(prev => prev.map(c => (c.id === clientId ? updated : c)));
+    persistLoyaltyClientToDb(updated);
     if (loyaltyChannelRef.current) {
       loyaltyChannelRef.current.send({
         type: 'broadcast',
@@ -815,11 +893,18 @@ export const AppProvider = ({ children }) => {
     return updated;
   };
 
-  const deleteLoyaltyClient = (clientId) => {
+  const deleteLoyaltyClient = async (clientId) => {
     if (confirm('Supprimer cette carte client ?')) {
       setLoyaltyClients(prev => prev.filter(c => c.id !== clientId));
       if (localStorage.getItem('mazagan_active_client_id') === clientId) {
         localStorage.removeItem('mazagan_active_client_id');
+      }
+      if (supabase) {
+        try {
+          await supabase.from('loyalty_clients').delete().eq('id', clientId);
+        } catch {
+          // ignore
+        }
       }
     }
   };

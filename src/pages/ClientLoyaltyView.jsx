@@ -67,6 +67,7 @@ const ClientLoyaltyView = ({ onBackToStaff, isClientOnly = false }) => {
   const [favoriteSalonId, setFavoriteSalonId] = useState(() => Number(urlSalonId) || salons[0]?.id || 1);
   const [walletSavedBanner, setWalletSavedBanner] = useState(null);
   const [showQrScannerModal, setShowQrScannerModal] = useState(false);
+  const [showFifthVisitRecapModal, setShowFifthVisitRecapModal] = useState(false);
   const [walletExportModal, setWalletExportModal] = useState(null);
   const [cameraError, setCameraError] = useState(null);
   const videoRef = useRef(null);
@@ -77,14 +78,61 @@ const ClientLoyaltyView = ({ onBackToStaff, isClientOnly = false }) => {
   const currentStamps = activeClient?.stamps || 0;
   const isRewardUnlocked = currentStamps >= stampsGoal || (activeClient?.rewardsAvailable || 0) > 0;
 
-  // When a returning client scans the Salon Counter QR Code (?fidelity=1&scan=1) with their phone camera
+  // Auto-sync client when loyaltyClients loads asynchronously from Supabase (essential on iPhone PWA!)
+  useEffect(() => {
+    if (loyaltyClients.length === 0) return;
+    if (urlCode) {
+      const foundByCode = loyaltyClients.find(c => c.code.toUpperCase() === urlCode.toUpperCase());
+      if (foundByCode && activeClientId !== foundByCode.id) {
+        setActiveClientId(foundByCode.id);
+        setShowRegisterForm(false);
+        localStorage.setItem('mazagan_active_client_id', foundByCode.id);
+        return;
+      }
+    }
+    if (!activeClient) {
+      const savedId = localStorage.getItem('mazagan_active_client_id');
+      if (savedId) {
+        const foundById = loyaltyClients.find(c => c.id === savedId);
+        if (foundById) {
+          setActiveClientId(foundById.id);
+          setShowRegisterForm(false);
+        }
+      }
+    }
+  }, [loyaltyClients, urlCode, activeClientId, activeClient]);
+
+  // Keep client's personal ?code= in URL on /carte so iPhone "Sur l'écran d'accueil" permanently remembers their card!
+  useEffect(() => {
+    if (isClientOnly && activeClient?.code && !urlAutoScan && typeof window !== 'undefined') {
+      const targetUrl = `/carte?code=${encodeURIComponent(activeClient.code)}`;
+      if (window.location.pathname + window.location.search !== targetUrl) {
+        try {
+          window.history.replaceState(null, '', targetUrl);
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }, [isClientOnly, activeClient?.code, urlAutoScan]);
+
+  // When a returning client scans the Salon Counter QR Code (/carte?scan=1) with their phone camera
   useEffect(() => {
     if (urlAutoScan && activeClient && !showRegisterForm && !autoScannedRef.current) {
       autoScannedRef.current = true;
       scanClientQrCode(activeClient.id, Number(urlSalonId) || activeClient.favoriteSalonId).then(res => {
         if (res?.success) {
           setWalletSavedBanner(res.message);
+          if (res.reachedFifthScan) {
+            setShowFifthVisitRecapModal(true);
+          }
           setTimeout(() => setWalletSavedBanner(null), 5000);
+          // Clean ?scan=1 from URL so reloading doesn't double-scan, keeping ?code= for iPhone Home Screen
+          try {
+            window.history.replaceState(null, '', `/carte?code=${encodeURIComponent(activeClient.code)}`);
+          } catch {
+            // ignore
+          }
         }
       });
     }
@@ -129,6 +177,9 @@ const ClientLoyaltyView = ({ onBackToStaff, isClientOnly = false }) => {
     const res = await scanClientQrCode(activeClient.id, currentSalon?.id || 1);
     if (res?.success) {
       setWalletSavedBanner(res.message);
+      if (res.reachedFifthScan) {
+        setShowFifthVisitRecapModal(true);
+      }
       setTimeout(() => setWalletSavedBanner(null), 5000);
     }
   };
@@ -289,7 +340,8 @@ const ClientLoyaltyView = ({ onBackToStaff, isClientOnly = false }) => {
       style={{
         minHeight: '100vh',
         padding: '1rem',
-        paddingBottom: '3rem',
+        paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1rem)',
+        paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 3rem)',
         maxWidth: '480px',
         margin: '0 auto'
       }}
@@ -553,65 +605,103 @@ const ClientLoyaltyView = ({ onBackToStaff, isClientOnly = false }) => {
               </div>
             </div>
 
-            {/* 5 STAMPS BAR (5 Scans QR Code) */}
+            {/* 5 STAMPS BAR (5 Scans QR Code — iPhone Safari safe fixed-size circles + progress bar) */}
             <div
               style={{
-                background: 'rgba(0, 0, 0, 0.42)',
+                background: 'rgba(0, 0, 0, 0.45)',
                 borderRadius: '18px',
                 padding: '1rem 0.75rem',
-                border: '1px solid rgba(226, 176, 83, 0.28)',
+                border: isRewardUnlocked ? '1.5px solid #4ade80' : '1px solid rgba(226, 176, 83, 0.32)',
                 marginBottom: '1.1rem'
               }}
             >
-              <div className="flex-between" style={{ marginBottom: '0.7rem', padding: '0 4px' }}>
-                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#e2e8f0', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+              <div className="flex-between" style={{ marginBottom: '0.75rem', padding: '0 2px', flexWrap: 'wrap', gap: '4px' }}>
+                <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#e2e8f0', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
                   {stampsGoal} Visites = 1 Cire Offerte 🎁
                 </span>
-                <span style={{ fontSize: '0.72rem', fontWeight: 800, color: isRewardUnlocked ? '#4ade80' : 'var(--accent-gold)' }}>
-                  {isRewardUnlocked ? '🎉 1 Cire Offerte débloquée !' : `Plus que ${stampsGoal - currentStamps} visite(s)`}
+                <span style={{ fontSize: '0.74rem', fontWeight: 900, color: isRewardUnlocked ? '#4ade80' : 'var(--accent-gold)' }}>
+                  {isRewardUnlocked ? '🎉 5/5 • 1 Cire Offerte !' : `${currentStamps}/${stampsGoal} • Encore ${stampsGoal - currentStamps}`}
                 </span>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '8px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '6px',
+                  marginBottom: '0.75rem'
+                }}
+              >
                 {Array.from({ length: stampsGoal }).map((_, idx) => {
                   const stepNum = idx + 1;
                   const isFilled = stepNum <= currentStamps;
                   const isFifth = stepNum === stampsGoal;
                   return (
-                    <motion.div
+                    <div
                       key={stepNum}
-                      initial={{ scale: 0.9 }}
-                      animate={{ scale: isFilled ? 1 : 0.95 }}
                       style={{
-                        aspectRatio: '1 / 1',
+                        width: '52px',
+                        height: '52px',
+                        flexShrink: 0,
                         borderRadius: '50%',
                         display: 'flex',
                         flexDirection: 'column',
                         alignItems: 'center',
                         justifyContent: 'center',
                         background: isFilled
-                          ? 'linear-gradient(135deg, #e2b053 0%, #b8860b 100%)'
-                          : 'rgba(255, 255, 255, 0.04)',
+                          ? isFifth
+                            ? 'linear-gradient(135deg, #4ade80 0%, #16a34a 100%)'
+                            : 'linear-gradient(135deg, #e2b053 0%, #b8860b 100%)'
+                          : 'rgba(255, 255, 255, 0.05)',
                         border: isFilled
                           ? '2px solid #fff8dc'
                           : isFifth
-                          ? '1.5px dashed rgba(226, 176, 83, 0.6)'
-                          : '1.5px solid rgba(255, 255, 255, 0.12)',
-                        boxShadow: isFilled ? '0 0 16px rgba(226, 176, 83, 0.45)' : 'none',
-                        color: isFilled ? '#08090d' : 'var(--text-secondary)'
+                          ? '1.5px dashed rgba(226, 176, 83, 0.7)'
+                          : '1.5px solid rgba(255, 255, 255, 0.16)',
+                        boxShadow: isFilled
+                          ? isFifth
+                            ? '0 0 18px rgba(74, 222, 128, 0.55)'
+                            : '0 0 14px rgba(226, 176, 83, 0.45)'
+                          : 'none',
+                        color: isFilled ? '#08090d' : 'var(--text-secondary)',
+                        transition: 'transform 0.2s ease, background 0.25s ease'
                       }}
                     >
                       {isFifth ? (
-                        <Gift size={20} strokeWidth={2.4} />
+                        <Gift size={18} strokeWidth={2.5} />
                       ) : (
-                        <Scissors size={18} strokeWidth={2.4} />
+                        <Scissors size={16} strokeWidth={2.5} />
                       )}
-                      <span style={{ fontSize: '0.62rem', fontWeight: 800, marginTop: '2px' }}>
+                      <span style={{ fontSize: '0.62rem', fontWeight: 900, marginTop: '1px', lineHeight: 1 }}>
                         {isFilled ? '✓' : `#${stepNum}`}
                       </span>
-                    </motion.div>
+                    </div>
                   );
                 })}
+              </div>
+
+              {/* Crisp Visual Progress Bar (iOS & Android) */}
+              <div
+                style={{
+                  width: '100%',
+                  height: '7px',
+                  borderRadius: '999px',
+                  background: 'rgba(255,255,255,0.08)',
+                  overflow: 'hidden'
+                }}
+              >
+                <div
+                  style={{
+                    width: `${Math.min(100, Math.round((currentStamps / stampsGoal) * 100))}%`,
+                    height: '100%',
+                    borderRadius: '999px',
+                    background: isRewardUnlocked
+                      ? 'linear-gradient(90deg, #4ade80, #22c55e)'
+                      : 'linear-gradient(90deg, #b8860b, #e2b053)',
+                    transition: 'width 0.35s ease'
+                  }}
+                />
               </div>
             </div>
 
@@ -1056,6 +1146,87 @@ const ClientLoyaltyView = ({ onBackToStaff, isClientOnly = false }) => {
                     style={{ width: '100%', padding: '12px', fontSize: '0.88rem' }}
                   >
                     J&apos;ai compris
+                  </button>
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>
+
+          {/* 5/5 VISITES CELEBRATION RECAP MODAL (100% visible on iPhone & Android) */}
+          <AnimatePresence>
+            {showFifthVisitRecapModal && (
+              <div
+                style={{
+                  position: 'fixed',
+                  inset: 0,
+                  background: 'rgba(0,0,0,0.88)',
+                  backdropFilter: 'blur(12px)',
+                  WebkitBackdropFilter: 'blur(12px)',
+                  zIndex: 4900,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '1rem'
+                }}
+              >
+                <motion.div
+                  initial={{ scale: 0.9, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0.9, opacity: 0 }}
+                  className="glass-card"
+                  style={{
+                    width: '100%',
+                    maxWidth: '390px',
+                    padding: '1.6rem 1.35rem',
+                    border: '2px solid #4ade80',
+                    background: 'linear-gradient(160deg, #102418 0%, #090a10 100%)',
+                    textAlign: 'center',
+                    position: 'relative'
+                  }}
+                >
+                  <div
+                    style={{
+                      width: '64px',
+                      height: '64px',
+                      borderRadius: '50%',
+                      background: 'linear-gradient(135deg, #4ade80, #16a34a)',
+                      color: '#08090d',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      margin: '0 auto 0.9rem auto',
+                      boxShadow: '0 0 28px rgba(74, 222, 128, 0.55)'
+                    }}
+                  >
+                    <Gift size={32} strokeWidth={2.5} />
+                  </div>
+
+                  <div style={{ fontSize: '0.72rem', color: '#4ade80', fontWeight: 900, letterSpacing: '1.5px', textTransform: 'uppercase' }}>
+                    RÉCAPITULATIF FIDÉLITÉ • 5 / 5 VISITES
+                  </div>
+                  <h3 style={{ fontSize: '1.35rem', fontWeight: 900, color: 'white', marginTop: '4px', marginBottom: '0.5rem' }}>
+                    🎉 1 Cire Coiffante OFFERTE !
+                  </h3>
+                  <p style={{ fontSize: '0.82rem', color: '#d1fae5', lineHeight: 1.45, marginBottom: '1.15rem' }}>
+                    Bravo <b>{activeClient?.name}</b> ! Vos <b>5 visites</b> chez <b>{currentSalon?.name}</b> sont validées. Présentez cet écran au coiffeur pour récupérer votre cire offerte.
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowFifthVisitRecapModal(false)}
+                    style={{
+                      width: '100%',
+                      padding: '13px',
+                      borderRadius: '14px',
+                      border: 'none',
+                      background: 'linear-gradient(135deg, #4ade80, #16a34a)',
+                      color: '#08090d',
+                      fontWeight: 900,
+                      fontSize: '0.9rem',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Super, voir ma carte (5/5)
                   </button>
                 </motion.div>
               </div>

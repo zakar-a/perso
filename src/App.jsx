@@ -60,7 +60,7 @@ const AppContent = () => {
       <div
         style={{
           position: 'fixed',
-          top: '12px',
+          top: 'calc(env(safe-area-inset-top, 12px) + 10px)',
           left: '12px',
           right: '12px',
           zIndex: 5000,
