@@ -41,7 +41,15 @@ const ClientLoyaltyView = ({ onBackToStaff, isClientOnly = false }) => {
   const urlParams = useMemo(() => new URLSearchParams(window.location.search), []);
   const urlCode = urlParams.get('code');
   const urlSalonId = urlParams.get('salon');
-  const urlAutoScan = urlParams.get('scan') === '1';
+  // Consume the real Salon QR scan intent ONCE (stripped from URL by index.html so refreshing NEVER re-triggers it!)
+  const pendingQrScanRef = useRef(
+    Boolean(typeof window !== 'undefined' && window.__MAZAGAN_PENDING_SCAN__) || urlParams.get('scan') === '1'
+  );
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.__MAZAGAN_PENDING_SCAN__ = false;
+    }
+  }, []);
 
   const [activeClientId, setActiveClientId] = useState(() => {
     if (urlCode) {
@@ -72,11 +80,20 @@ const ClientLoyaltyView = ({ onBackToStaff, isClientOnly = false }) => {
   const [cameraError, setCameraError] = useState(null);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
+  const scanLoopRef = useRef(null);
   const autoScannedRef = useRef(false);
+  const [hasNativeBarcodeDetector, setHasNativeBarcodeDetector] = useState(false);
 
   const stampsGoal = loyaltyConfig?.stampsGoal || 5;
   const currentStamps = activeClient?.stamps || 0;
   const isRewardUnlocked = currentStamps >= stampsGoal || (activeClient?.rewardsAvailable || 0) > 0;
+  const alreadyVisitedToday = useMemo(() => {
+    if (!activeClient) return false;
+    const todayKey = new Date().toDateString();
+    const lastDay = activeClient.lastVisitAt ? new Date(activeClient.lastVisitAt).toDateString() : null;
+    const savedDay = localStorage.getItem('mazagan_last_scan_day_' + activeClient.id);
+    return lastDay === todayKey || savedDay === todayKey;
+  }, [activeClient]);
 
   // Auto-sync client when loyaltyClients loads asynchronously from Supabase (essential on iPhone PWA!)
   useEffect(() => {
@@ -102,9 +119,9 @@ const ClientLoyaltyView = ({ onBackToStaff, isClientOnly = false }) => {
     }
   }, [loyaltyClients, urlCode, activeClientId, activeClient]);
 
-  // Keep client's personal ?code= in URL on /carte so iPhone "Sur l'écran d'accueil" permanently remembers their card!
+  // Keep client's personal ?code= in URL on /carte (WITHOUT ?scan=1) so refresh / Home Screen NEVER adds a visit!
   useEffect(() => {
-    if (isClientOnly && activeClient?.code && !urlAutoScan && typeof window !== 'undefined') {
+    if (isClientOnly && activeClient?.code && typeof window !== 'undefined') {
       const targetUrl = `/carte?code=${encodeURIComponent(activeClient.code)}`;
       if (window.location.pathname + window.location.search !== targetUrl) {
         try {
@@ -114,40 +131,57 @@ const ClientLoyaltyView = ({ onBackToStaff, isClientOnly = false }) => {
         }
       }
     }
-  }, [isClientOnly, activeClient?.code, urlAutoScan]);
+  }, [isClientOnly, activeClient?.code]);
 
-  // When a returning client scans the Salon Counter QR Code (/carte?scan=1) with their phone camera
+  // When a returning client ACTUALLY scans the physical Salon Counter QR Code (/carte?scan=1) with their camera:
+  // Executes ONCE per real QR scan, blocked if already visited today, NEVER triggered on page refresh!
   useEffect(() => {
-    if (urlAutoScan && activeClient && !showRegisterForm && !autoScannedRef.current) {
+    if (pendingQrScanRef.current && activeClient && !showRegisterForm && !autoScannedRef.current) {
       autoScannedRef.current = true;
-      scanClientQrCode(activeClient.id, Number(urlSalonId) || activeClient.favoriteSalonId).then(res => {
+      pendingQrScanRef.current = false;
+      scanClientQrCode(activeClient.id, Number(urlSalonId) || activeClient.favoriteSalonId, { byStaff: false }).then(res => {
         if (res?.success) {
           setWalletSavedBanner(res.message);
           if (res.reachedFifthScan) {
             setShowFifthVisitRecapModal(true);
           }
           setTimeout(() => setWalletSavedBanner(null), 5000);
-          // Clean ?scan=1 from URL so reloading doesn't double-scan, keeping ?code= for iPhone Home Screen
-          try {
-            window.history.replaceState(null, '', `/carte?code=${encodeURIComponent(activeClient.code)}`);
-          } catch {
-            // ignore
-          }
+        } else if (res?.alreadyScannedToday) {
+          setWalletSavedBanner(res.message);
+          setTimeout(() => setWalletSavedBanner(null), 4500);
         }
       });
     }
-  }, [urlAutoScan, activeClient, showRegisterForm]);
+  }, [activeClient, showRegisterForm]);
 
   const stopCamera = () => {
+    if (scanLoopRef.current) {
+      cancelAnimationFrame(scanLoopRef.current);
+      scanLoopRef.current = null;
+    }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach(track => track.stop());
       streamRef.current = null;
     }
   };
 
+  useEffect(() => {
+    return () => stopCamera();
+  }, []);
+
   const openClientCameraScanner = async () => {
     setCameraError(null);
     setShowQrScannerModal(true);
+    const detectorSupported = typeof window !== 'undefined' && 'BarcodeDetector' in window;
+    setHasNativeBarcodeDetector(detectorSupported);
+
+    if (!detectorSupported) {
+      setCameraError(
+        "Sur iPhone / ce navigateur, ouvrez simplement l'Appareil Photo natif de votre téléphone et visez le QR Code affiché au comptoir du salon : votre coupe (+1 visite) sera validée automatiquement !"
+      );
+      return;
+    }
+
     try {
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         const stream = await navigator.mediaDevices.getUserMedia({
@@ -156,12 +190,45 @@ const ClientLoyaltyView = ({ onBackToStaff, isClientOnly = false }) => {
         streamRef.current = stream;
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
+          await videoRef.current.play().catch(() => {});
         }
+
+        const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+        const scanFrame = async () => {
+          if (!videoRef.current || !streamRef.current) return;
+          try {
+            if (videoRef.current.readyState >= 2) {
+              const codes = await detector.detect(videoRef.current);
+              const matched = codes.find((code) => {
+                const raw = String(code.rawValue || '');
+                return raw.includes('/carte') || raw.includes('scan=1') || raw.toUpperCase().includes('MAZAGAN');
+              });
+              if (matched && activeClient) {
+                stopCamera();
+                setShowQrScannerModal(false);
+                const res = await scanClientQrCode(activeClient.id, currentSalon?.id || 1, { byStaff: false });
+                if (res?.success) {
+                  setWalletSavedBanner(res.message);
+                  if (res.reachedFifthScan) setShowFifthVisitRecapModal(true);
+                  setTimeout(() => setWalletSavedBanner(null), 5000);
+                } else if (res?.message) {
+                  setWalletSavedBanner(res.message);
+                  setTimeout(() => setWalletSavedBanner(null), 4500);
+                }
+                return;
+              }
+            }
+          } catch {
+            // keep scanning
+          }
+          scanLoopRef.current = requestAnimationFrame(scanFrame);
+        };
+        scanLoopRef.current = requestAnimationFrame(scanFrame);
       } else {
-        setCameraError("Caméra non détectée sur cet appareil. Cliquez sur le bouton ci-dessous pour valider le scan du QR Code du salon.");
+        setCameraError("Ouvrez l'Appareil Photo de votre téléphone et visez le QR Code du comptoir au salon pour ajouter votre coupe.");
       }
     } catch {
-      setCameraError("Autorisez l'accès caméra ou cliquez directement ci-dessous pour valider le QR Code du comptoir.");
+      setCameraError("Autorisez la caméra ou ouvrez directement l'Appareil Photo de votre téléphone pour scanner le QR Code du salon.");
     }
   };
 
@@ -170,34 +237,30 @@ const ClientLoyaltyView = ({ onBackToStaff, isClientOnly = false }) => {
     setShowQrScannerModal(false);
   };
 
-  const handleConfirmSalonQrScan = async () => {
-    stopCamera();
-    setShowQrScannerModal(false);
-    if (!activeClient) return;
-    const res = await scanClientQrCode(activeClient.id, currentSalon?.id || 1);
-    if (res?.success) {
-      setWalletSavedBanner(res.message);
-      if (res.reachedFifthScan) {
-        setShowFifthVisitRecapModal(true);
-      }
-      setTimeout(() => setWalletSavedBanner(null), 5000);
-    }
-  };
-
   const handleCreateCard = (e) => {
     e.preventDefault();
+    const cameFromQrScan = pendingQrScanRef.current;
+    // Prevent the auto-scan effect from double-counting right after card creation!
+    autoScannedRef.current = true;
+    pendingQrScanRef.current = false;
+
     const client = registerOrGetLoyaltyClient({
       name,
       phone,
       favoriteSalonId,
-      walletType: selectedWallet
+      walletType: selectedWallet,
+      fromSalonQrScan: cameFromQrScan
     });
     if (client) {
       setActiveClientId(client.id);
       setShowRegisterForm(false);
-      setWalletSavedBanner(`✅ Carte créée ! Installez maintenant l'appli Mazagan Barber sur votre téléphone.`);
+      setWalletSavedBanner(
+        cameFromQrScan
+          ? `✅ Carte créée (1/5 visite validée par QR) ! Installez maintenant l'appli Mazagan Fidélité.`
+          : `✅ Carte créée (0/5) ! Scannez le QR Code du comptoir après votre coupe pour ajouter votre 1ère visite.`
+      );
       setInstallPromptTrigger(prev => prev + 1);
-      setTimeout(() => setWalletSavedBanner(null), 4500);
+      setTimeout(() => setWalletSavedBanner(null), 5000);
     }
   };
 
@@ -772,6 +835,27 @@ const ClientLoyaltyView = ({ onBackToStaff, isClientOnly = false }) => {
                     ✅ J&apos;ai récupéré ma Cire Offerte (Repartir à 0/5)
                   </button>
                 </div>
+              ) : alreadyVisitedToday ? (
+                <div
+                  style={{
+                    width: '100%',
+                    padding: '12px 14px',
+                    borderRadius: '16px',
+                    border: '1px solid rgba(74, 222, 128, 0.4)',
+                    background: 'rgba(34, 197, 94, 0.12)',
+                    color: '#86efac',
+                    fontWeight: 800,
+                    fontSize: '0.82rem',
+                    textAlign: 'center',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px'
+                  }}
+                >
+                  <CheckCircle2 size={18} />
+                  <span>Coupe d&apos;aujourd&apos;hui validée ! Prochain scan disponible à votre prochaine visite.</span>
+                </div>
               ) : (
                 <button
                   type="button"
@@ -794,7 +878,7 @@ const ClientLoyaltyView = ({ onBackToStaff, isClientOnly = false }) => {
                   }}
                 >
                   <Camera size={20} />
-                  <span>J&apos;ai fini ma coupe : Scanner le QR du Salon (+1 Visite)</span>
+                  <span>Scanner le QR Code du Salon (+1 Visite)</span>
                 </button>
               )}
             </div>
@@ -1020,11 +1104,11 @@ const ClientLoyaltyView = ({ onBackToStaff, isClientOnly = false }) => {
                     Pointez la caméra vers le QR Code affiché au comptoir ou sur le téléphone de votre coiffeur pour ajouter <b>+1 visite</b> ({currentStamps}/{stampsGoal}).
                   </p>
 
-                  {/* Live Camera Viewfinder */}
+                  {/* Live Camera Viewfinder (Real QR Detection Only — No Manual Bypass Button) */}
                   <div
                     style={{
                       width: '100%',
-                      height: '210px',
+                      height: '220px',
                       borderRadius: '18px',
                       overflow: 'hidden',
                       background: '#05060a',
@@ -1044,20 +1128,35 @@ const ClientLoyaltyView = ({ onBackToStaff, isClientOnly = false }) => {
                       style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                     />
                     {cameraError && (
-                      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '1rem', background: 'rgba(8,9,13,0.9)' }}>
-                        <QrCode size={42} color="var(--accent-gold)" style={{ marginBottom: '8px' }} />
-                        <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{cameraError}</span>
+                      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '1rem', background: 'rgba(8,9,13,0.94)', gap: '8px' }}>
+                        <QrCode size={44} color="var(--accent-gold)" />
+                        <span style={{ fontSize: '0.8rem', color: '#e2e8f0', fontWeight: 600, lineHeight: 1.45 }}>{cameraError}</span>
                       </div>
                     )}
                   </div>
 
+                  {hasNativeBarcodeDetector && !cameraError && (
+                    <div style={{ fontSize: '0.78rem', color: 'var(--accent-gold)', fontWeight: 700, marginBottom: '0.85rem' }}>
+                      🔍 Recherche automatique du QR Code Mazagan... Visez le QR Code du comptoir.
+                    </div>
+                  )}
+
                   <button
                     type="button"
-                    onClick={handleConfirmSalonQrScan}
-                    className="btn-primary"
-                    style={{ width: '100%', padding: '13px', fontSize: '0.9rem' }}
+                    onClick={closeClientCameraScanner}
+                    className="glass"
+                    style={{
+                      width: '100%',
+                      padding: '12px',
+                      borderRadius: '12px',
+                      border: '1px solid rgba(255,255,255,0.16)',
+                      color: 'white',
+                      fontWeight: 700,
+                      fontSize: '0.85rem',
+                      cursor: 'pointer'
+                    }}
                   >
-                    <CheckCircle2 size={18} /> Valider le scan du QR Code Salon (+1 Visite)
+                    Fermer le scanner
                   </button>
                 </motion.div>
               </div>

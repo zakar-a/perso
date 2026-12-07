@@ -705,7 +705,7 @@ export const AppProvider = ({ children }) => {
   };
 
   // --- LOYALTY CARD & 5 QR SCANS ENGINE ---
-  const registerOrGetLoyaltyClient = ({ name, phone, favoriteSalonId = 1, walletType = 'Apple Wallet' }) => {
+  const registerOrGetLoyaltyClient = ({ name, phone, favoriteSalonId = 1, walletType = 'Apple Wallet', fromSalonQrScan = true }) => {
     const cleanPhone = (phone || '').trim();
     const cleanName = (name || '').trim();
     if (!cleanName) return null;
@@ -721,25 +721,29 @@ export const AppProvider = ({ children }) => {
     }
 
     const randomCode = 'MAZ-' + Math.floor(1000 + Math.random() * 9000);
+    const initialStamps = fromSalonQrScan ? 1 : 0;
     const newClient = {
       id: 'cli-' + Date.now(),
       code: randomCode,
       name: cleanName,
       phone: cleanPhone || 'Non renseigné',
       favoriteSalonId: Number(favoriteSalonId) || salons[0]?.id || 1,
-      stamps: 1, // First scan on creation!
-      totalScans: 1,
+      stamps: initialStamps,
+      totalScans: initialStamps,
       rewardsAvailable: 0,
       rewardsRedeemed: 0,
       walletAdded: true,
       walletType,
       proximityEnabled: true,
-      lastVisitAt: new Date().toISOString(),
+      lastVisitAt: fromSalonQrScan ? new Date().toISOString() : null,
       lastAutoRemindAt: null
     };
 
     setLoyaltyClients(prev => [newClient, ...prev]);
     localStorage.setItem('mazagan_active_client_id', newClient.id);
+    if (fromSalonQrScan) {
+      localStorage.setItem('mazagan_last_scan_day_' + newClient.id, new Date().toDateString());
+    }
     persistLoyaltyClientToDb(newClient);
     if (loyaltyChannelRef.current) {
       loyaltyChannelRef.current.send({
@@ -751,13 +755,27 @@ export const AppProvider = ({ children }) => {
     return newClient;
   };
 
-  const scanClientQrCode = async (clientIdOrCode, salonId = null) => {
+  const scanClientQrCode = async (clientIdOrCode, salonId = null, options = {}) => {
+    const { byStaff = false } = options || {};
     const query = String(clientIdOrCode || '').trim().toUpperCase();
     const target = loyaltyClients.find(
       c => c.id === clientIdOrCode || c.code.toUpperCase() === query || c.phone.replace(/\s+/g, '') === query.replace(/\s+/g, '')
     );
     if (!target) {
       return { success: false, message: 'Carte client introuvable (vérifiez le code QR).' };
+    }
+
+    // Anti-duplicate / Anti-refresh guard for client self-scans: max 1 visit per calendar day!
+    const todayKey = new Date().toDateString();
+    const lastVisitDay = target.lastVisitAt ? new Date(target.lastVisitAt).toDateString() : null;
+    const savedLocalDay = localStorage.getItem('mazagan_last_scan_day_' + target.id);
+    if (!byStaff && (lastVisitDay === todayKey || savedLocalDay === todayKey)) {
+      return {
+        success: false,
+        alreadyScannedToday: true,
+        client: target,
+        message: "✂️ Votre visite d'aujourd'hui est déjà enregistrée sur votre carte (1 passage max par jour)."
+      };
     }
 
     const goal = loyaltyConfig.stampsGoal || 5;
@@ -775,6 +793,7 @@ export const AppProvider = ({ children }) => {
       lastVisitAt: new Date().toISOString()
     };
 
+    localStorage.setItem('mazagan_last_scan_day_' + target.id, todayKey);
     setLoyaltyClients(prev => prev.map(c => (c.id === target.id ? updatedClient : c)));
     persistLoyaltyClientToDb(updatedClient);
     if (loyaltyChannelRef.current) {

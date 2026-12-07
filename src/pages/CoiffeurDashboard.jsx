@@ -202,7 +202,7 @@ const CoiffeurDashboard = ({ onOpenLoyaltyTab }) => {
             onClick={async () => {
               const targetId = selectedLoyaltyClientId || loyaltyClients[0]?.id;
               if (!targetId) return;
-              const res = await scanClientQrCode(targetId, selectedSalonId);
+              const res = await scanClientQrCode(targetId, selectedSalonId, { byStaff: true });
               if (res.success) {
                 triggerFeedback(res.message, 'success');
               }

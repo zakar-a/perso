@@ -37,6 +37,17 @@
             Boolean(params.get('code'));
 
           if (isClientUrl) {
+            // Capture ?scan=1 once in memory and strip it immediately from URL so refresh / Home Screen NEVER re-triggers a visit
+            if (params.get('scan') === '1') {
+              window.__MAZAGAN_PENDING_SCAN__ = true;
+              params.delete('scan');
+              var cleanQs = params.toString();
+              var cleanUrl = (pathname === '/' ? '/carte' : window.location.pathname) + (cleanQs ? '?' + cleanQs : '');
+              try {
+                window.history.replaceState(null, '', cleanUrl);
+              } catch (e) {}
+            }
+
             document.title = 'Mazagan Fidélité • Ma Carte';
             var appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
             if (appleTitle) appleTitle.setAttribute('content', 'Mazagan Fidélité');

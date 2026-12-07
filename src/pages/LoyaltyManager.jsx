@@ -85,7 +85,7 @@ const LoyaltyManager = ({ onOpenClientCardView }) => {
   };
 
   const handleScanClient = async (clientIdOrCode) => {
-    const res = await scanClientQrCode(clientIdOrCode, salons[0]?.id || 1);
+    const res = await scanClientQrCode(clientIdOrCode, salons[0]?.id || 1, { byStaff: true });
     if (res.success) {
       showToast(res.message, res.reachedFifthScan ? 'gold' : 'success');
       setQrInputCode('');
