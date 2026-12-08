@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS public.loyalty_clients (
 );
 
 ALTER TABLE public.loyalty_clients DISABLE ROW LEVEL SECURITY;
+GRANT ALL ON TABLE public.loyalty_clients TO anon, authenticated, service_role;
 
 DO $$
 BEGIN

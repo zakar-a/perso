@@ -180,7 +180,8 @@ export const AppProvider = ({ children }) => {
     localStorage.setItem('mazagan_push_campaigns_v2', JSON.stringify(pushCampaigns));
   }, [pushCampaigns]);
 
-  const [loyaltyDbStatus, setLoyaltyDbStatus] = useState('checking'); // 'checking' | 'synced' | 'missing_table'
+  const [loyaltyDbStatus, setLoyaltyDbStatus] = useState('checking'); // 'checking' | 'synced' | 'missing_table' | 'error'
+  const [loyaltyDbError, setLoyaltyDbError] = useState(null);
 
   // Helper to sync a loyalty client to Supabase DB
   const persistLoyaltyClientToDb = async (client) => {
@@ -190,13 +191,17 @@ export const AppProvider = ({ children }) => {
         .from('loyalty_clients')
         .upsert([mapLoyaltyClientToDb(client)], { onConflict: 'id' });
       if (upErr) {
-        setLoyaltyDbStatus('missing_table');
+        const msg = upErr.message || String(upErr);
+        setLoyaltyDbError(msg);
+        setLoyaltyDbStatus(msg.includes('loyalty_clients') || upErr.code === '42P01' || upErr.code === 'PGRST205' ? 'missing_table' : 'error');
         return false;
       }
+      setLoyaltyDbError(null);
       setLoyaltyDbStatus('synced');
       return true;
-    } catch {
-      setLoyaltyDbStatus('missing_table');
+    } catch (err) {
+      setLoyaltyDbError(err?.message || 'Erreur réseau Supabase');
+      setLoyaltyDbStatus('error');
       return false;
     }
   };
@@ -210,31 +215,41 @@ export const AppProvider = ({ children }) => {
         .order('last_visit_at', { ascending: false });
 
       if (lErr) {
-        setLoyaltyDbStatus('missing_table');
+        const msg = lErr.message || String(lErr);
+        setLoyaltyDbError(msg);
+        setLoyaltyDbStatus(msg.includes('loyalty_clients') || lErr.code === '42P01' || lErr.code === 'PGRST205' ? 'missing_table' : 'error');
         return;
       }
 
+      setLoyaltyDbError(null);
       setLoyaltyDbStatus('synced');
 
       if (Array.isArray(data)) {
         const dbClients = data.map(mapLoyaltyClientFromDb);
-        if (dbClients.length > 0) {
-          setLoyaltyClients(dbClients);
-        } else {
-          // If DB is empty but local browser already created cards, push them up to Supabase!
-          const savedLocal = localStorage.getItem('mazagan_loyalty_clients_v2');
-          const localList = savedLocal ? JSON.parse(savedLocal) : [];
-          if (Array.isArray(localList) && localList.length > 0) {
-            await supabase
-              .from('loyalty_clients')
-              .upsert(localList.map(mapLoyaltyClientToDb), { onConflict: 'id' });
-          } else {
-            setLoyaltyClients([]);
+        const savedLocal = localStorage.getItem('mazagan_loyalty_clients_v2');
+        const localList = savedLocal ? JSON.parse(savedLocal) : [];
+
+        // Push any local-only cards that haven't reached Supabase yet
+        const dbIds = new Set(dbClients.map(c => c.id));
+        const unsyncedLocal = Array.isArray(localList)
+          ? localList.filter(c => c && c.id && !dbIds.has(c.id))
+          : [];
+
+        if (unsyncedLocal.length > 0) {
+          const { error: syncErr } = await supabase
+            .from('loyalty_clients')
+            .upsert(unsyncedLocal.map(mapLoyaltyClientToDb), { onConflict: 'id' });
+          if (syncErr) {
+            setLoyaltyDbError(syncErr.message);
           }
+          setLoyaltyClients([...unsyncedLocal, ...dbClients]);
+        } else {
+          setLoyaltyClients(dbClients);
         }
       }
-    } catch {
-      setLoyaltyDbStatus('missing_table');
+    } catch (err) {
+      setLoyaltyDbError(err?.message || 'Erreur réseau Supabase');
+      setLoyaltyDbStatus('error');
     }
   };
 
@@ -756,6 +771,7 @@ export const AppProvider = ({ children }) => {
     );
     if (existing) {
       localStorage.setItem('mazagan_active_client_id', existing.id);
+      persistLoyaltyClientToDb(existing);
       return existing;
     }
 
@@ -1261,6 +1277,7 @@ export const AppProvider = ({ children }) => {
       googleWalletStatus,
       createGoogleWalletSaveLink,
       loyaltyDbStatus,
+      loyaltyDbError,
       refreshLoyaltyClients: fetchLoyaltyClientsFromDb
     }}>
       {children}

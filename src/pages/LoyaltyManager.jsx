@@ -60,6 +60,7 @@ const LoyaltyManager = ({ onOpenClientCardView }) => {
     getInactiveClients5Weeks,
     send5WeeksInactivityPush,
     loyaltyDbStatus,
+    loyaltyDbError,
     refreshLoyaltyClients
   } = useAppContext();
 
@@ -163,6 +164,13 @@ const LoyaltyManager = ({ onOpenClientCardView }) => {
             <h2 style={{ fontSize: '1.1rem', fontWeight: 800 }}>
               Carte de Fidélité (5 Visites = 1 Cire Offerte)
             </h2>
+            <div style={{ fontSize: '0.68rem', marginTop: '3px', fontWeight: 700, color: loyaltyDbStatus === 'synced' ? '#4ade80' : loyaltyDbStatus === 'checking' ? 'var(--text-secondary)' : '#fda4af' }}>
+              {loyaltyDbStatus === 'synced'
+                ? `🟢 Synchronisé Supabase (${loyaltyClients.length} carte${loyaltyClients.length > 1 ? 's' : ''}) • v2.6`
+                : loyaltyDbStatus === 'checking'
+                ? '⏳ Vérification Supabase... • v2.6'
+                : `🔴 Synchro Supabase : ${loyaltyDbError || 'Table non détectée'} • v2.6`}
+            </div>
           </div>
 
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
