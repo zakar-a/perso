@@ -18,9 +18,29 @@ import {
   Eye,
   X,
   Crown,
-  Trash2
+  Trash2,
+  RefreshCw,
+  AlertTriangle
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+
+const LOYALTY_SQL_SCRIPT = `CREATE TABLE IF NOT EXISTS public.loyalty_clients (
+  id TEXT PRIMARY KEY,
+  code TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  phone TEXT DEFAULT 'Non renseigné',
+  favorite_salon_id BIGINT DEFAULT 1,
+  stamps INTEGER NOT NULL DEFAULT 1,
+  total_scans INTEGER NOT NULL DEFAULT 1,
+  rewards_available INTEGER NOT NULL DEFAULT 0,
+  rewards_redeemed INTEGER NOT NULL DEFAULT 0,
+  wallet_added BOOLEAN DEFAULT true,
+  wallet_type TEXT DEFAULT 'Apple Wallet',
+  proximity_enabled BOOLEAN DEFAULT true,
+  last_visit_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_auto_remind_at TIMESTAMPTZ
+);
+ALTER TABLE public.loyalty_clients DISABLE ROW LEVEL SECURITY;`;
 
 const LoyaltyManager = ({ onOpenClientCardView }) => {
   const {
@@ -38,7 +58,9 @@ const LoyaltyManager = ({ onOpenClientCardView }) => {
     triggerProximityLockScreenPush,
     sendQuietSlotBroadcastPush,
     getInactiveClients5Weeks,
-    send5WeeksInactivityPush
+    send5WeeksInactivityPush,
+    loyaltyDbStatus,
+    refreshLoyaltyClients
   } = useAppContext();
 
   const isPatron = currentUser?.role === 'patron';
@@ -141,17 +163,20 @@ const LoyaltyManager = ({ onOpenClientCardView }) => {
             </h2>
           </div>
 
-          {onOpenClientCardView && (
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
             <button
               type="button"
-              onClick={onOpenClientCardView}
+              onClick={async () => {
+                await refreshLoyaltyClients();
+                showToast('🔄 Liste des cartes actualisée depuis Supabase !', 'success');
+              }}
               style={{
-                background: 'rgba(226, 176, 83, 0.16)',
-                border: '1px solid rgba(226, 176, 83, 0.4)',
-                color: 'var(--accent-gold)',
-                padding: '7px 11px',
+                background: 'rgba(34, 211, 238, 0.14)',
+                border: '1px solid rgba(34, 211, 238, 0.35)',
+                color: 'var(--accent-cyan)',
+                padding: '7px 10px',
                 borderRadius: '10px',
-                fontSize: '0.75rem',
+                fontSize: '0.73rem',
                 fontWeight: 700,
                 cursor: 'pointer',
                 display: 'flex',
@@ -159,10 +184,73 @@ const LoyaltyManager = ({ onOpenClientCardView }) => {
                 gap: '5px'
               }}
             >
-              <Eye size={14} /> Voir Carte Client Wallet
+              <RefreshCw size={13} /> Actualiser
             </button>
-          )}
+            {onOpenClientCardView && (
+              <button
+                type="button"
+                onClick={onOpenClientCardView}
+                style={{
+                  background: 'rgba(226, 176, 83, 0.16)',
+                  border: '1px solid rgba(226, 176, 83, 0.4)',
+                  color: 'var(--accent-gold)',
+                  padding: '7px 11px',
+                  borderRadius: '10px',
+                  fontSize: '0.75rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '5px'
+                }}
+              >
+                <Eye size={14} /> Voir Carte Client
+              </button>
+            )}
+          </div>
         </div>
+
+        {/* Supabase Table Missing Alert (Explains why cards from other phones don't appear yet!) */}
+        {loyaltyDbStatus === 'missing_table' && isPatron && (
+          <div
+            style={{
+              background: 'rgba(251, 191, 36, 0.14)',
+              border: '1.5px solid rgba(251, 191, 36, 0.55)',
+              borderRadius: '12px',
+              padding: '10px 12px',
+              marginBottom: '0.75rem',
+              fontSize: '0.74rem',
+              color: '#fef3c7'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 800, color: 'var(--accent-gold)', marginBottom: '4px' }}>
+              <AlertTriangle size={16} />
+              <span>Table Supabase « loyalty_clients » non créée</span>
+            </div>
+            <div style={{ marginBottom: '8px', lineHeight: 1.4 }}>
+              Pour voir sur votre iPhone les cartes créées par les clients sur leurs téléphones, collez ce SQL dans <b>Supabase → SQL Editor → Run</b> :
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                await navigator.clipboard.writeText(LOYALTY_SQL_SCRIPT);
+                showToast('📋 Script SQL copié ! Collez-le dans Supabase → SQL Editor → Run.', 'gold');
+              }}
+              style={{
+                background: 'var(--accent-gold)',
+                color: '#08090d',
+                border: 'none',
+                padding: '7px 12px',
+                borderRadius: '9px',
+                fontWeight: 800,
+                fontSize: '0.75rem',
+                cursor: 'pointer'
+              }}
+            >
+              📋 Copier le script SQL Supabase (1 clic)
+            </button>
+          </div>
+        )}
 
         {/* 3 Key Metrics */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>

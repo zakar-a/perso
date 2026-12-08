@@ -180,13 +180,24 @@ export const AppProvider = ({ children }) => {
     localStorage.setItem('mazagan_push_campaigns_v2', JSON.stringify(pushCampaigns));
   }, [pushCampaigns]);
 
-  // Helper to sync a loyalty client to Supabase DB (graceful silent fallback if table not created yet)
+  const [loyaltyDbStatus, setLoyaltyDbStatus] = useState('checking'); // 'checking' | 'synced' | 'missing_table'
+
+  // Helper to sync a loyalty client to Supabase DB
   const persistLoyaltyClientToDb = async (client) => {
-    if (!supabase || !client) return;
+    if (!supabase || !client) return false;
     try {
-      await supabase.from('loyalty_clients').upsert([mapLoyaltyClientToDb(client)], { onConflict: 'id' });
+      const { error: upErr } = await supabase
+        .from('loyalty_clients')
+        .upsert([mapLoyaltyClientToDb(client)], { onConflict: 'id' });
+      if (upErr) {
+        setLoyaltyDbStatus('missing_table');
+        return false;
+      }
+      setLoyaltyDbStatus('synced');
+      return true;
     } catch {
-      // Table may not exist yet; localStorage + Realtime broadcast still work
+      setLoyaltyDbStatus('missing_table');
+      return false;
     }
   };
 
@@ -197,11 +208,33 @@ export const AppProvider = ({ children }) => {
         .from('loyalty_clients')
         .select('*')
         .order('last_visit_at', { ascending: false });
-      if (!lErr && Array.isArray(data) && data.length > 0) {
-        setLoyaltyClients(data.map(mapLoyaltyClientFromDb));
+
+      if (lErr) {
+        setLoyaltyDbStatus('missing_table');
+        return;
+      }
+
+      setLoyaltyDbStatus('synced');
+
+      if (Array.isArray(data)) {
+        const dbClients = data.map(mapLoyaltyClientFromDb);
+        if (dbClients.length > 0) {
+          setLoyaltyClients(dbClients);
+        } else {
+          // If DB is empty but local browser already created cards, push them up to Supabase!
+          const savedLocal = localStorage.getItem('mazagan_loyalty_clients_v2');
+          const localList = savedLocal ? JSON.parse(savedLocal) : [];
+          if (Array.isArray(localList) && localList.length > 0) {
+            await supabase
+              .from('loyalty_clients')
+              .upsert(localList.map(mapLoyaltyClientToDb), { onConflict: 'id' });
+          } else {
+            setLoyaltyClients([]);
+          }
+        }
       }
     } catch {
-      // Optional table fallback
+      setLoyaltyDbStatus('missing_table');
     }
   };
 
@@ -210,6 +243,11 @@ export const AppProvider = ({ children }) => {
     if (!supabase) return;
 
     fetchLoyaltyClientsFromDb();
+    const pollInterval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        fetchLoyaltyClientsFromDb();
+      }
+    }, 15000);
 
     const channel = supabase
       .channel('mazagan-loyalty-live', {
@@ -275,6 +313,7 @@ export const AppProvider = ({ children }) => {
     document.addEventListener('visibilitychange', handleVis);
 
     return () => {
+      clearInterval(pollInterval);
       supabase.removeChannel(channel);
       document.removeEventListener('visibilitychange', handleVis);
     };
@@ -1220,7 +1259,9 @@ export const AppProvider = ({ children }) => {
       getInactiveClients5Weeks,
       send5WeeksInactivityPush,
       googleWalletStatus,
-      createGoogleWalletSaveLink
+      createGoogleWalletSaveLink,
+      loyaltyDbStatus,
+      refreshLoyaltyClients: fetchLoyaltyClientsFromDb
     }}>
       {children}
     </AppContext.Provider>
