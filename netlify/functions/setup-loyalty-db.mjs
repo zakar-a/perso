@@ -27,6 +27,8 @@ EXCEPTION
 END $$;
 `;
 
+const DEFAULT_PROJECT_REF = 'fvydodepjtlvemrhanqg';
+
 const extractProjectRef = (urlOrRef) => {
   const raw = String(urlOrRef || '').trim();
   if (!raw) return '';
@@ -57,7 +59,11 @@ export const handler = async (event) => {
   try {
     const body = JSON.parse(event.body || '{}');
     const projectRef = extractProjectRef(
-      body.projectRef || body.supabaseUrl || process.env.SUPABASE_PROJECT_REF || process.env.VITE_SUPABASE_URL
+      body.projectRef ||
+        body.supabaseUrl ||
+        process.env.SUPABASE_PROJECT_REF ||
+        process.env.VITE_SUPABASE_URL ||
+        DEFAULT_PROJECT_REF
     );
     const accessToken = String(body.accessToken || process.env.SUPABASE_ACCESS_TOKEN || '').trim();
 
@@ -110,3 +116,4 @@ export const handler = async (event) => {
     });
   }
 };
+

@@ -19,6 +19,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const rootDir = path.resolve(__dirname, '..');
 const sqlFilePath = path.join(rootDir, 'supabase_loyalty_schema.sql');
+const DEFAULT_PROJECT_REF = 'fvydodepjtlvemrhanqg';
 
 const loadDotEnv = () => {
   const envPath = path.join(rootDir, '.env');
@@ -73,7 +74,7 @@ const main = async () => {
       process.env.VITE_SUPABASE_URL ||
       dotEnv.SUPABASE_PROJECT_REF ||
       dotEnv.VITE_SUPABASE_URL ||
-      ''
+      DEFAULT_PROJECT_REF
   );
 
   let accessToken = (
@@ -135,3 +136,4 @@ main().catch((err) => {
   console.error('❌ Erreur inattendue :', err.message || err);
   process.exit(1);
 });
+
