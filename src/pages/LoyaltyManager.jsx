@@ -69,6 +69,8 @@ const LoyaltyManager = ({ onOpenClientCardView }) => {
   const [qrInputCode, setQrInputCode] = useState('');
   const [feedback, setFeedback] = useState(null);
   const [showNewClientModal, setShowNewClientModal] = useState(false);
+  const [dbSetupToken, setDbSetupToken] = useState('');
+  const [dbSetupLoading, setDbSetupLoading] = useState(false);
   const [newClientForm, setNewClientForm] = useState({
     name: '',
     phone: '',
@@ -228,7 +230,66 @@ const LoyaltyManager = ({ onOpenClientCardView }) => {
               <span>Table Supabase « loyalty_clients » non créée</span>
             </div>
             <div style={{ marginBottom: '8px', lineHeight: 1.4 }}>
-              Pour voir sur votre iPhone les cartes créées par les clients sur leurs téléphones, collez ce SQL dans <b>Supabase → SQL Editor → Run</b> :
+              Exécutez la mise à jour de la base directement ici (avec votre token <code>sbp_...</code> depuis{' '}
+              <b>supabase.com/dashboard/account/tokens</b>) ou via le fichier <code>update-database.bat</code> :
+            </div>
+            <div style={{ display: 'flex', gap: '6px', marginBottom: '8px', flexWrap: 'wrap' }}>
+              <input
+                type="password"
+                value={dbSetupToken}
+                onChange={(e) => setDbSetupToken(e.target.value)}
+                placeholder="Token Supabase (sbp_...) — optionnel si déjà sur Netlify"
+                className="glass"
+                style={{
+                  flex: 1,
+                  minWidth: '180px',
+                  padding: '7px 10px',
+                  fontSize: '0.74rem',
+                  color: 'white',
+                  border: '1px solid rgba(251, 191, 36, 0.35)'
+                }}
+              />
+              <button
+                type="button"
+                disabled={dbSetupLoading}
+                onClick={async () => {
+                  setDbSetupLoading(true);
+                  try {
+                    const res = await fetch('/api/setup-loyalty-db', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        supabaseUrl: import.meta.env.VITE_SUPABASE_URL,
+                        accessToken: dbSetupToken.trim() || undefined
+                      })
+                    });
+                    const data = await res.json();
+                    if (res.ok && data.ok) {
+                      setDbSetupToken('');
+                      await refreshLoyaltyClients();
+                      showToast(data.message || '✅ Base Supabase mise à jour !', 'gold');
+                    } else {
+                      showToast(data.message || 'Token Supabase requis (sbp_...).', 'error');
+                    }
+                  } catch {
+                    showToast('Erreur réseau lors de la mise à jour.', 'error');
+                  } finally {
+                    setDbSetupLoading(false);
+                  }
+                }}
+                style={{
+                  background: 'linear-gradient(135deg, #4ade80, #16a34a)',
+                  color: '#08090d',
+                  border: 'none',
+                  padding: '7px 12px',
+                  borderRadius: '9px',
+                  fontWeight: 900,
+                  fontSize: '0.75rem',
+                  cursor: dbSetupLoading ? 'wait' : 'pointer'
+                }}
+              >
+                {dbSetupLoading ? '⏳ Exécution...' : '🚀 Mettre à jour la base'}
+              </button>
             </div>
             <button
               type="button"
@@ -237,17 +298,17 @@ const LoyaltyManager = ({ onOpenClientCardView }) => {
                 showToast('📋 Script SQL copié ! Collez-le dans Supabase → SQL Editor → Run.', 'gold');
               }}
               style={{
-                background: 'var(--accent-gold)',
-                color: '#08090d',
-                border: 'none',
-                padding: '7px 12px',
-                borderRadius: '9px',
-                fontWeight: 800,
-                fontSize: '0.75rem',
+                background: 'rgba(255,255,255,0.08)',
+                color: 'var(--accent-gold)',
+                border: '1px solid rgba(251, 191, 36, 0.4)',
+                padding: '6px 10px',
+                borderRadius: '8px',
+                fontWeight: 700,
+                fontSize: '0.72rem',
                 cursor: 'pointer'
               }}
             >
-              📋 Copier le script SQL Supabase (1 clic)
+              📋 Ou copier le script SQL
             </button>
           </div>
         )}

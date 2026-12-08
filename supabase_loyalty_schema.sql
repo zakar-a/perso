@@ -22,3 +22,11 @@ CREATE TABLE IF NOT EXISTS public.loyalty_clients (
 );
 
 ALTER TABLE public.loyalty_clients DISABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.loyalty_clients;
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+  WHEN undefined_object THEN NULL;
+END $$;
